@@ -57,14 +57,14 @@
       </div>
 
       <div class="sectionHead">
-        <h2>Devices</h2>
-        <button id="refreshBtn" class="iconBtn" title="Refresh" aria-label="Refresh devices"><svg><use href="#i-refresh"/></svg></button>
+        <h2>Online Remotes</h2>
+        <button id="refreshBtn" class="iconBtn" title="Refresh" aria-label="Refresh remotes"><svg><use href="#i-refresh"/></svg></button>
       </div>
       <ul id="deviceList" class="deviceList"></ul>
 
       <p id="setupMsg" class="msg" role="status"></p>
 
-      <div class="sectionHead"><h2>Away from home</h2></div>
+      <div class="sectionHead"><h2>Offline Remotes</h2></div>
       <div class="card away">
         <p id="relayText">Reach the companion app from anywhere through your own free relay on Cloudflare.</p>
         <ol id="relaySteps" class="relaySteps">
@@ -73,15 +73,17 @@
           <li>While at home, open each remote here once. After that it works from anywhere while the companion app is sharing.</li>
         </ol>
         <ul id="relayRemotes" class="addressList"></ul>
-        <details id="otherRemotes" class="otherRemotes" hidden>
-          <summary id="otherRemotesSummary">Other remotes</summary>
-          <ul id="otherRemotesList" class="addressList"></ul>
-        </details>
-        <form id="addCodeForm" class="inline" hidden>
+        <p id="relayMsg" class="msg" role="status"></p>
+      </div>
+
+      <div class="sectionHead"><h2>Add remote with code</h2></div>
+      <div class="card away">
+        <p class="cardHint">For a remote that’s never been on this Wi-Fi. On the remote, open the companion app → Options → Add this remote to a computer, then type the code it shows.</p>
+        <form id="addCodeForm" class="inline">
           <input id="addCodeInput" placeholder="Code from the remote, like K7QM-2XPA" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Code from the remote">
           <button type="submit" class="btn secondary">Add remote</button>
         </form>
-        <p id="relayMsg" class="msg" role="status"></p>
+        <p id="addCodeMsg" class="msg" role="status"></p>
       </div>
 
       <p class="footnote"><span id="appVersion"></span>Not affiliated with or endorsed by AVA.</p>
@@ -91,7 +93,7 @@
   <!-- ===== Live view ===== -->
   <section id="mirror" class="page" hidden>
     <header class="topBar">
-      <button id="disconnectBtn" class="ghostBtn"><svg><use href="#i-back"/></svg>Devices</button>
+      <button id="disconnectBtn" class="ghostBtn"><svg><use href="#i-back"/></svg>Remotes</button>
       <div class="topTitle">
         <span id="deviceName"></span>
         <span id="liveChip" class="chip"><span class="dot"></span><span id="liveText">Connecting</span></span>

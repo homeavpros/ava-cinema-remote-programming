@@ -269,3 +269,5 @@ details.alt summary:hover { color: var(--text); }
 .otherRemotes summary::before { content: "▸"; font-size: 11px; transition: transform .15s; }
 .otherRemotes[open] summary::before { transform: rotate(90deg); }
 .otherRemotes summary:hover { color: var(--text); }
+.cardHint { margin: 0 0 12px; font-size: 13.5px; color: var(--text-2); }
+.card.away #relayText:not([hidden]) + .relaySteps + #relayRemotes { margin-top: 10px; }

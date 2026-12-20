@@ -94,52 +94,32 @@ function renderRelay(r) {
   const text = $("relayText"), steps = $("relaySteps"), list = $("relayRemotes");
   if (document.activeElement !== $("relayInput")) $("relayInput").value = r.url && !r.builtIn ? r.url.replace(/^https:\/\//, "") : "";
   list.innerHTML = "";
-  $("addCodeForm").hidden = !r.url;
-  if (!r.url) {
-    text.textContent = "Reach the companion app from anywhere through your own free relay on Cloudflare.";
-    steps.hidden = false;
-    return;
-  }
   steps.hidden = true;
   text.innerHTML = "";
-  const dot = document.createElement("span");
-  dot.className = "dot " + (r.reachable ? "green" : "red");
-  const healthy = r.reachable && r.linking !== false;
-  dot.className = "dot " + (healthy ? "green" : "red");
-  text.append(dot, document.createTextNode(
-    !r.reachable ? "  Can’t reach the relay right now. Check the address or your internet connection."
-    : r.linking === false ? "  The relay is online, but its connection part (Cloudflare Durable Objects) isn’t working, so remotes can’t connect. Redeploy the relay, or ask for help."
-    : r.builtIn
-      ? "  Ready. Remotes appear under Devices from anywhere while the companion app is sharing. To add one that’s never been on this Wi-Fi, use the code it shows."
-      : "  Your own relay is set up. Remotes appear under Devices from anywhere while the companion app is sharing."));
-  // Online remotes are listed; the rest are tucked into a drop-down below them (red dot, no text)
-  const other = $("otherRemotesList");
-  other.innerHTML = "";
+  // Only say something about the relay when it has a problem
+  const problem = !r.reachable ? "Can’t reach the relay right now. Check your internet connection."
+    : r.linking === false ? "The relay is online, but its connection part (Cloudflare Durable Objects) isn’t working, so remotes can’t connect."
+    : "";
+  text.hidden = !problem;
+  if (problem) {
+    const dot = document.createElement("span");
+    dot.className = "dot red";
+    text.append(dot, document.createTextNode("  " + problem));
+  }
+  // Online remotes are listed under Online Remotes; this list has the rest (red dot, name only)
   const remotes = r.remotes || [];
-  for (const rem of remotes) {
+  const offline = remotes.filter((x) => !x.online);
+  for (const rem of offline) {
     const li = document.createElement("li");
-    li.innerHTML = '<span class="dot"></span><span class="addr"></span><span class="state"></span>';
-    li.querySelector(".dot").classList.add(rem.online ? "green" : "red");
+    li.innerHTML = '<span class="dot red"></span><span class="addr"></span>';
     li.querySelector(".addr").textContent = rem.name;
-    if (rem.online) {
-      li.querySelector(".state").textContent = rem.where;
-      list.append(li);
-    } else {
-      li.querySelector(".state").remove();
-      other.append(li);
-    }
+    list.append(li);
   }
-  const offline = remotes.filter((x) => !x.online).length;
-  $("otherRemotes").hidden = offline === 0;
-  $("otherRemotesSummary").textContent = `Other remotes (${offline})`;
-  list.hidden = offline === remotes.length;
+  list.hidden = !offline.length;
   const msgEl = $("relayMsg");
-  if (!remotes.length) {
-    msgEl.className = "msg";
-    msgEl.textContent = "No remotes set up yet. At home, open the remote here once (with the companion app sharing).";
-  } else if (/^No remotes set up|Not online\?|Away from home: Connected/.test(msgEl.textContent)) {
-    msgEl.textContent = "";
-  }
+  msgEl.className = "msg";
+  msgEl.textContent = !remotes.length ? "No remotes added yet."
+    : !offline.length ? "All your remotes are online." : "";
 }
 
 async function refreshRelay() {
@@ -167,7 +147,7 @@ $("relayDefaultBtn").onclick = () => {
 };
 $("addCodeForm").onsubmit = async (e) => {
   e.preventDefault();
-  const msg = $("relayMsg"), btn = e.target.querySelector("button");
+  const msg = $("addCodeMsg"), btn = e.target.querySelector("button");
   msg.className = "msg";
   msg.textContent = "Looking for the remote…";
   btn.disabled = true;
@@ -175,7 +155,7 @@ $("addCodeForm").onsubmit = async (e) => {
     const { name } = await api("/api/relay/add", { code: $("addCodeInput").value });
     $("addCodeInput").value = "";
     msg.className = "msg ok";
-    msg.textContent = `Added ${name}. It's under Devices now. Click Open and enter the PIN shown on the remote.`;
+    msg.textContent = `Added ${name}. It's under Online Remotes when it's sharing. Click Open and enter the PIN shown on the remote.`;
     refreshDevices();
     refreshRelay();
   } catch (err) {
@@ -214,7 +194,7 @@ async function checkUpdate(force = false) {
   }
 }
 
-// Options menu (top-right of the Devices page)
+// Options menu (top-right of the main page)
 function setMenu(open) {
   $("optionsMenu").hidden = !open;
   $("optionsBtn").setAttribute("aria-expanded", String(open));

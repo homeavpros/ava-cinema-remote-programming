@@ -1,12 +1,12 @@
 {
-  "version": "3.2.2",
+  "version": "3.3.0",
   "minShell": "2.2.0",
-  "notes": "Away from home: online remotes first, others in a drop-down",
+  "notes": "Online Remotes, Offline Remotes and Add remote with code sections",
   "files": {
     "server.js": "f9070a6ad25531c78f36a0cb28b91f7dc9a60688b2037fc96067124bafce09cc",
-    "package.json": "b3c09cbacbca847f26451228642176791066908848b034f6f74c4ae70c80b0b6",
-    "public/app.js": "c8cd5785ce4de6e38df6025ebf39ca9ccc83656d2df954e3cad58b58dd2501da",
-    "public/index.html": "9f5a5292f3a9dad9cc1a62b055a8a4318d86b94d28c2ed79d2b9412c9933b08c",
-    "public/style.css": "c9a0ac2ceec3f3df5a8b8fd9905270549dca095a59dd56f200e378e2d85523d4"
+    "package.json": "8dde10e547b799f0198112ba025dd8b423b36a140f9a6ea95b2b8af75b65ffcd",
+    "public/app.js": "d53e50edb913a86e423f36a7aa936dcbfefce08637ca7a20fb247d4113519fa1",
+    "public/index.html": "41a4b99be4551f261f1cfca9fc799e2657057db758e5e065e4a17c43923c2d36",
+    "public/style.css": "673b29f2264e460253ffbb05a40994e6cbf2024c04fa07f0211a862268eac317"
   }
 }

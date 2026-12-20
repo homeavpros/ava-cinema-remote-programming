@@ -330,7 +330,7 @@ class MainActivity : Activity() {
         Thread {
             val result = try {
                 val code = RelayClient.makeAddCode(this)
-                "On the computer, under Away from home → Add a remote with a code, type:\n\n$code\n\nValid for 15 minutes. Then click Open and enter this remote's Pairing PIN (on the main page)." +
+                "On the computer, under “Add remote with code”, type:\n\n$code\n\nValid for 15 minutes. Then click Open and enter this remote's Pairing PIN (on the main page)." +
                     (if (!AppState.sharing) "\n\nThis remote must be sharing: tap Start on the main page." else "")
             } catch (e: Exception) {
                 "Couldn't make a code: ${e.message}"
