@@ -288,11 +288,15 @@ class StreamService : Service() {
     private fun serveOtherDisplay(socket: Socket, input: DataInputStream, out: DataOutputStream, display: Int) {
         val control = ControlService.instance
         val size = control?.displaySize(display)
-        if (control == null || size == null || !control.canCaptureOtherDisplays()) {
-            sendJson(out, JSONObject().put("type", "notice").put("text",
-                if (control == null) "Turn on control (Accessibility) in the companion app to show this screen."
-                else "Showing this screen needs Android 11 or newer."))
-            if (control == null || size == null) return
+        val problem = when {
+            control == null -> "Turn on control (Accessibility) in the companion app to show this screen."
+            Build.VERSION.SDK_INT < 30 -> "Showing this screen needs Android 11 or newer (this remote has Android ${Build.VERSION.RELEASE})."
+            size == null -> "Android doesn't let apps use this screen."
+            else -> null
+        }
+        if (problem != null) {
+            sendJson(out, JSONObject().put("type", "notice").put("text", problem))
+            return
         }
         val (realW, realH) = size ?: return
         sendJson(out, JSONObject().put("type", "ready").put("name", deviceName()).put("width", realW).put("height", realH))
@@ -350,19 +354,11 @@ class StreamService : Service() {
         }
     }
 
-    /** All screens on the remote, for the computer's screen list. */
+    /** All screens on the remote, for the computer's screen list (problems show on the computer). */
     private fun displaysJson(): org.json.JSONArray {
         val arr = org.json.JSONArray()
-        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
-        val canShowOthers = ControlService.instance?.canCaptureOtherDisplays() == true
-        for (d in dm.displays) {
-            if (d.displayId != Display.DEFAULT_DISPLAY && !canShowOthers) continue
-            // Skip our own capture surface and other private/virtual displays
-            if (d.displayId != Display.DEFAULT_DISPLAY && (d.flags and Display.FLAG_PRIVATE) != 0) continue
-            if (d.name == "ava-companion") continue
-            val m = DisplayMetrics()
-            @Suppress("DEPRECATION") d.getRealMetrics(m)
-            arr.put(JSONObject().put("id", d.displayId).put("width", m.widthPixels).put("height", m.heightPixels))
+        for (d in Screens.list(this)) {
+            arr.put(JSONObject().put("id", d.id).put("width", d.width).put("height", d.height).put("name", d.name))
         }
         return arr
     }

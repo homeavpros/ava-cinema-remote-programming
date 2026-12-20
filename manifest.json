@@ -1,11 +1,11 @@
 {
-  "version": "2.6.0",
+  "version": "2.6.1",
   "minShell": "2.2.0",
-  "notes": "Shows the keypad screen from the companion app",
+  "notes": "Shows why a screen can't be displayed",
   "files": {
     "server.js": "2b74815ef4449680c2c423d1ea7bd016a80133596e65d102cc386901577ffb90",
-    "package.json": "cc0963fc02aa28e637054198b93862e56859b777cb5eb848965886c59e78222e",
-    "public/app.js": "0690dbdcdc367447635b42a4e5bca7fd15c3afdee376e6298bee3d1fed44e6f1",
+    "package.json": "ba715a0b1cf3af7a9f3d72a900af6c7ebc75c85dacfc4e395b47da1b28beb6d9",
+    "public/app.js": "21d9eb311a92f9fb4a9b39b13ddd3a493e117abb00dfd20536b62da2160686ae",
     "public/index.html": "027426112559518b020ca5c498a74e99a3e268b4561bd9dafd103614378386dc",
     "public/style.css": "c5401d560528a2d76d0cd322683b3475b25589b7fad2328ab74f06006100bd98"
   }

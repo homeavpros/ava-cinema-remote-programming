@@ -314,8 +314,13 @@ class ScreenView {
         } else if (msg.type === "error") this.showOverlay(msg.text, true);
         else if (msg.type === "needpin") this.askPin(msg.wrong);
         else if (msg.type === "notice") {
-          this.notice.textContent = msg.text;
-          this.notice.hidden = false;
+          if (!this.overlay.hidden) {
+            // No picture yet: show the reason in place of "Connecting…"
+            this.showOverlay(msg.text, true);
+          } else {
+            this.notice.textContent = msg.text;
+            this.notice.hidden = false;
+          }
         }
         return;
       }

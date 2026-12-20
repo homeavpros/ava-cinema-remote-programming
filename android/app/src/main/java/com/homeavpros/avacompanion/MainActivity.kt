@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private lateinit var pinText: TextView
     private lateinit var errorText: TextView
     private lateinit var updateStatus: TextView
+    private lateinit var screensText: TextView
     private lateinit var updateButton: Button
 
     private val bg = Color.parseColor("#0B0C0F")
@@ -119,6 +120,13 @@ class MainActivity : Activity() {
         card4.addView(updateButton)
         column.addView(card4)
 
+        // Screens (helps when the keypad doesn't show on the computer)
+        val card5 = card()
+        card5.addView(label("Screens", 16f, cText, bold = true))
+        screensText = label("", 13f, muted).apply { setPadding(0, dp(4), 0, 0); setTextIsSelectable(true) }
+        card5.addView(screensText)
+        column.addView(card5)
+
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
         column.addView(errorText)
 
@@ -175,6 +183,8 @@ class MainActivity : Activity() {
         shareButton.text = if (AppState.sharing) "Stop" else "Start"
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
+
+        screensText.text = try { Screens.describe(this) } catch (e: Exception) { "Couldn't list screens: ${e.message}" }
 
         val current = "Version ${Updater.installedName(this)}"
         updateStatus.text = when (Updater.state) {
