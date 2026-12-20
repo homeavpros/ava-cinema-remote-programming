@@ -229,8 +229,8 @@ class MainActivity : Activity() {
         acc.addView(accCard)
         val restrictedCard = card()
         restrictedHelp = label(
-            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting: the app reinstalls itself the way an app store would, then try the switch again.\n\n" +
-            "Or: first tap the grayed-out switch once (so Android shows “Restricted setting”), then tap Open app info → ⋮ (top right) → “Allow restricted settings”. The ⋮ only appears after that first try, and some remotes don't have it at all; then use Fix restricted setting.",
+            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting. It installs the small AVA Remote Setup app and opens it; follow its 3 steps (allow installs, remove this copy, install a fresh one). After that the switch works.\n\n" +
+            "Your remote may also offer: Open app info → ⋮ (top right) → “Allow restricted settings” (the ⋮ only shows after you've tried the grayed-out switch once).",
             13f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) }
         restrictedCard.addView(restrictedHelp)
@@ -250,8 +250,7 @@ class MainActivity : Activity() {
                 )
             } else {
                 AppState.lastError = null
-                if (AppState.sharing) startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
-                Updater.reinstallAsStore(this)
+                Updater.installSetup(this)
             }
             refresh()
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
@@ -420,6 +419,8 @@ class MainActivity : Activity() {
         shareButton.text = if (AppState.sharing) "Stop" else "Start"
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
+        restrictedHelp.text = (restrictedHelp.tag as? String ?: restrictedHelp.text.toString().also { restrictedHelp.tag = it }) +
+            (Updater.setupStatus?.let { "\n\n$it" } ?: "")
 
         val relayUrl = RelayClient.relayUrl(this)
         relayStatus.text = when {

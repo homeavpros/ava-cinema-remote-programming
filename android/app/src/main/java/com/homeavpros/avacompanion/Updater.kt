@@ -77,6 +77,62 @@ object Updater {
         install(ctx)
     }
 
+    const val SETUP_PACKAGE = "com.homeavpros.avasetup"
+    @Volatile var setupStatus: String? = null
+
+    /**
+     * "Restricted setting" can't be cleared by updating this app. Install the small
+     * AVA Remote Setup app (app-store style), which removes this copy and installs a fresh,
+     * unrestricted one. Opens it when it's installed.
+     */
+    fun installSetup(ctx: Context) {
+        val app = ctx.applicationContext
+        ctx.packageManager.getLaunchIntentForPackage(SETUP_PACKAGE)?.let {
+            ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
+        }
+        setupStatus = "Downloading AVA Remote Setup…"
+        thread(name = "setup-install") {
+            try {
+                val apk = File(app.cacheDir, "setup.apk")
+                httpDownload(BASE + "ava-remote-setup.apk?t=" + System.currentTimeMillis(), apk)
+                setupStatus = "Installing AVA Remote Setup… confirm on screen if Android asks."
+                val installer = app.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                params.setAppPackageName(SETUP_PACKAGE)
+                if (Build.VERSION.SDK_INT >= 33) params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
+                val id = installer.createSession(params)
+                installer.openSession(id).use { session ->
+                    session.openWrite("base.apk", 0, apk.length()).use { out ->
+                        apk.inputStream().use { it.copyTo(out) }
+                        session.fsync(out)
+                    }
+                    val pi = PendingIntent.getBroadcast(app, 100000 + id,
+                        Intent(app, UpdateReceiver::class.java).putExtra("setup", true),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+                    session.commit(pi.intentSender)
+                }
+            } catch (e: Exception) {
+                setupStatus = "Couldn't get AVA Remote Setup (${e.message})"
+            }
+        }
+    }
+
+    internal fun onSetupResult(ctx: Context, status: Int, msg: String?, confirm: Intent?) {
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION ->
+                confirm?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            PackageInstaller.STATUS_SUCCESS -> {
+                setupStatus = null
+                ctx.packageManager.getLaunchIntentForPackage(SETUP_PACKAGE)?.let {
+                    try { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {
+                        setupStatus = "AVA Remote Setup is installed. Open it from the app list."
+                    }
+                }
+            }
+            else -> setupStatus = "AVA Remote Setup didn't install: ${msg ?: "cancelled"}"
+        }
+    }
+
     /** Download the APK and hand it to Android's installer. */
     fun install(ctx: Context) {
         if (state == State.DOWNLOADING || state == State.INSTALLING) return
@@ -168,6 +224,7 @@ class UpdateReceiver : BroadcastReceiver() {
         } else {
             @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
         }
-        Updater.onInstallResult(context, status, msg, confirm)
+        if (intent.getBooleanExtra("setup", false)) Updater.onSetupResult(context, status, msg, confirm)
+        else Updater.onInstallResult(context, status, msg, confirm)
     }
 }
