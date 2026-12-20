@@ -503,7 +503,9 @@ function relayStream(room) {
     if (e.code === 4404 || e.code === 4408) d.destroy(new Error("The remote isn't connected to the relay. Make sure the companion app is sharing."));
     else { d.push(null); d.destroy(); }
   };
-  ws.onerror = () => d.destroy(new Error("Couldn't reach the relay."));
+  ws.onerror = () => d.destroy(new Error(relayCheckCache.ok
+    ? "The relay didn't find this remote. Its ID may have changed (for example after reinstalling the companion app) or it uses a different relay address. Open it once on the home Wi-Fi to refresh."
+    : "Couldn't reach the relay."));
   return d;
 }
 
@@ -1048,7 +1050,7 @@ const server = createServer(async (req, res) => {
           where: live ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi") : "Not online",
           reason: live ? "" : why
             ? (/isn't connected to the relay\. Make sure/.test(why) ? "The remote isn't connected to the relay"
-              : /^(couldn't|didn't|answered|took)/.test(why) ? `The remote ${why}` : why.replace(/\.$/, ""))
+              : /^(couldn't|didn't|answered|took)/.test(why) ? `The remote ${why}` : why)
             : "Checking…",
         };
       });
