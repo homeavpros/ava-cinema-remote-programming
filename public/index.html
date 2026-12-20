@@ -57,30 +57,33 @@
           <span class="stepNum">2</span>
           <div class="stepBody">
             <h3>Pair <span class="muted">· first time only</span></h3>
-            <p>Tap “Pair device with pairing code” on the remote, then enter what it shows.</p>
+            <p>On the remote, tap “Pair device with pairing code”, then type the 6-digit code here. The remote is found automatically.</p>
             <form id="pairForm" class="stack">
-              <label class="field">
-                <span>IP address &amp; port</span>
-                <input id="pairAddr" placeholder="192.168.1.50:41234" autocomplete="off" spellcheck="false" required>
-              </label>
-              <div class="field">
-                <span>Pairing code</span>
-                <div class="codeBoxes" id="codeBoxes" role="group" aria-label="6-digit pairing code"></div>
-              </div>
-              <button type="submit" class="btn secondary">Pair</button>
+              <div class="codeBoxes" id="codeBoxes" role="group" aria-label="6-digit pairing code"></div>
+              <button type="submit" class="btn primary">Pair</button>
             </form>
+            <details class="alt">
+              <summary>Device has a camera? Pair with a QR code</summary>
+              <div class="qrBox">
+                <div id="qrCode" class="qrCode" aria-label="Pairing QR code"></div>
+                <p id="qrStatus" class="muted">On the device, tap “Pair device with QR code” and scan this.</p>
+              </div>
+            </details>
           </div>
         </div>
 
         <div class="step">
           <span class="stepNum">3</span>
           <div class="stepBody">
-            <h3>Connect</h3>
-            <p>Use the IP address &amp; port on the main Wireless debugging screen.</p>
-            <form id="connectForm" class="inline">
-              <input id="connectAddr" placeholder="192.168.1.50:37123" autocomplete="off" spellcheck="false" required aria-label="IP address and port">
-              <button type="submit" class="btn primary"><svg><use href="#i-link"/></svg>Connect</button>
-            </form>
+            <h3>That’s it</h3>
+            <p>Remotes with Wireless debugging on show up under Devices by themselves, with no IP address needed.</p>
+            <details class="alt">
+              <summary>Connect by IP address instead</summary>
+              <form id="connectForm" class="inline">
+                <input id="connectAddr" placeholder="192.168.1.50:37123" autocomplete="off" spellcheck="false" required aria-label="IP address and port">
+                <button type="submit" class="btn secondary">Connect</button>
+              </form>
+            </details>
           </div>
         </div>
         <p id="setupMsg" class="msg" role="status"></p>
@@ -117,6 +120,7 @@
     </nav>
   </section>
 
+  <script src="/qrcode.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

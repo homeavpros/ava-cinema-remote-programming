@@ -1,12 +1,13 @@
 {
-  "version": "2.3.0",
+  "version": "2.4.0",
   "minShell": "2.2.0",
-  "notes": "Update button, keeps the remote awake, keypad status messages, screen names removed",
+  "notes": "Remotes are found automatically; pair with just the 6-digit code or a QR code",
   "files": {
-    "server.js": "eda4ea7abb49e670c798d9863dfea4ba0e36f6837281b13a32fe4e142b903990",
-    "package.json": "ffa66761ebe3ef58f44fed88b18b13595f7e095c3dfb8fb176efba676a28d3d3",
-    "public/app.js": "a95eadb06ef2cbdb1ca3797e0f0baadf93d417576144a2f28edb525688b75c35",
-    "public/index.html": "7f3f9fcc40164a4d61dd45a11590fbaf39fa800f581d6dbdb1375ae044d178b6",
-    "public/style.css": "21eef7adc7e7edcfec3412f3b26fcb7488e4b71235e9832e344a6567df317d36"
+    "server.js": "e961902bb9cd83a61ac0c53e51aac51b98e26de67b9cc61c6cd698cf8ee1ec39",
+    "package.json": "b75bb95f4d3a3fd07a7ca62792e8f885e8c1db15563c1b61863de015da6be76f",
+    "public/app.js": "b596bf6ce52361a62dec78e0e380888568db99a9046934dcf46de32886397c8c",
+    "public/index.html": "616d99f738fe9e4181cbe7dc38c7a4feb381e71488dfcd5c4a6add3bb0388bbd",
+    "public/qrcode.js": "79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c",
+    "public/style.css": "51d84e6bd56ac0ebfba5db7294166bbc0269b07a551f352ad2f5a5803c741b04"
   }
 }

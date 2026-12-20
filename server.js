@@ -386,6 +386,119 @@ function toI16Fixed(f) {
   return Math.max(-0x8000, Math.min(0x7fff, v));
 }
 
+// ---------- finding remotes on the network (no IP typing) ----------
+// Android's Wireless debugging announces itself on the local network (mDNS).
+// adb can list those announcements: "_adb-tls-connect._tcp" when Wireless
+// debugging is on, and "_adb-tls-pairing._tcp" while a pairing screen is open.
+
+async function mdnsServices() {
+  let out = "";
+  try {
+    out = await adb(["mdns", "services"], { timeout: 8000 });
+  } catch {
+    return [];
+  }
+  const list = [];
+  for (const line of out.split(/\r?\n/)) {
+    const m = line.trim().match(/^(\S+)\s+(_adb-tls-(?:connect|pairing)\._tcp)\.?\s+(\S+:\d+)$/);
+    if (m) list.push({ name: m[1], type: m[2].includes("pairing") ? "pairing" : "connect", address: m[3] });
+  }
+  return list;
+}
+
+let lastAutoConnect = 0;
+const autoConnectFailures = new Map(); // address -> time of last failed try
+
+// Connect to every remote that has Wireless debugging on and isn't connected yet
+async function autoConnect(devices) {
+  if (Date.now() - lastAutoConnect < 3000) return false;
+  lastAutoConnect = Date.now();
+  const services = (await mdnsServices()).filter((s) => s.type === "connect");
+  let connected = false;
+  for (const svc of services) {
+    const already = devices.some((d) => d.serial === svc.address || d.serial.startsWith(svc.name));
+    if (already) continue;
+    if (Date.now() - (autoConnectFailures.get(svc.address) || 0) < 15000) continue;
+    try {
+      const out = await adb(["connect", svc.address], { timeout: 10000 });
+      if (/connected to/i.test(out)) connected = true;
+      else autoConnectFailures.set(svc.address, Date.now());
+    } catch {
+      autoConnectFailures.set(svc.address, Date.now());
+    }
+  }
+  return connected;
+}
+
+// --- Pairing with a QR code (like Android Studio) ---
+// The remote scans "WIFI:T:ADB;S:<name>;P:<password>;;", then announces a
+// pairing service with that name. We spot it and run "adb pair".
+let qrPairing = null; // { name, password, state, message, started }
+
+function randomString(len, chars) {
+  let s = "";
+  for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+function startQrPairing() {
+  const name = "ava-remote-" + randomString(6, "abcdefghijklmnopqrstuvwxyz0123456789");
+  const password = randomString(10, "abcdefghijkmnpqrstuvwxyz23456789");
+  qrPairing = { name, password, state: "waiting", message: "", started: Date.now() };
+  const session = qrPairing;
+  (async () => {
+    while (qrPairing === session && session.state === "waiting") {
+      if (Date.now() - session.started > 3 * 60 * 1000) {
+        session.state = "expired";
+        session.message = "The QR code expired. Make a new one to try again.";
+        return;
+      }
+      const svc = (await mdnsServices()).find((s) => s.type === "pairing" && s.name === session.name);
+      if (svc) {
+        session.state = "pairing";
+        try {
+          const out = await adb(["pair", svc.address, session.password], { timeout: 30000 });
+          if (/success/i.test(out)) {
+            session.state = "paired";
+            lastAutoConnect = 0;
+          } else {
+            session.state = "error";
+            session.message = out;
+          }
+        } catch (e) {
+          session.state = "error";
+          session.message = e.message;
+        }
+        return;
+      }
+      await sleep(1500);
+    }
+  })();
+  return { qr: `WIFI:T:ADB;S:${name};P:${password};;`, name };
+}
+
+// --- Pairing with just the 6-digit code (the address is found automatically) ---
+async function pairWithCode(code) {
+  const pairing = (await mdnsServices()).filter((s) => s.type === "pairing" && !s.name.startsWith("ava-remote-"));
+  if (!pairing.length) {
+    throw new Error("Couldn't find the remote. On the remote, open Wireless debugging and tap \u201cPair device with pairing code\u201d, then try again while that window is showing.");
+  }
+  let lastError = "";
+  for (const svc of pairing) {
+    try {
+      const out = await adb(["pair", svc.address, code], { timeout: 30000 });
+      if (/success/i.test(out)) {
+        lastAutoConnect = 0;
+        return out;
+      }
+      lastError = out;
+    } catch (e) {
+      lastError = e.message;
+    }
+  }
+  throw new Error(lastError || "Pairing failed. Check the code and try again.");
+}
+
 // ---------- app updates ("Update now") ----------
 // Same format the app shell uses: manifest.json + files, verified by SHA-256,
 // stored in <userData>/live and used from the next start.
@@ -469,6 +582,7 @@ const STATIC = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
+  "/qrcode.js": ["qrcode.js", "text/javascript; charset=utf-8"],
 };
 
 async function readBody(req) {
@@ -514,8 +628,29 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/devices") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
-      sendJson(res, 200, { devices: await listDevices() });
+      let devices = await listDevices();
+      if (await autoConnect(devices)) devices = await listDevices();
+      sendJson(res, 200, { devices });
       return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/pair-qr") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      return sendJson(res, 200, startQrPairing());
+    }
+    if (req.method === "GET" && url.pathname === "/api/pair-qr") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const q = qrPairing;
+      return sendJson(res, 200, q ? { state: q.state, message: q.message, name: q.name } : { state: "none" });
+    }
+    if (req.method === "POST" && url.pathname === "/api/pair-code") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const { code } = await readBody(req);
+      if (!/^\d{6}$/.test(String(code))) return sendJson(res, 400, { error: "Enter the 6-digit code shown on the remote." });
+      try {
+        return sendJson(res, 200, { output: await pairWithCode(String(code)) });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
     }
     if (req.method === "GET" && url.pathname === "/api/displays") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
