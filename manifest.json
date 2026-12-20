@@ -1,12 +1,12 @@
 {
-  "version": "3.3.0",
+  "version": "3.4.0",
   "minShell": "2.2.0",
-  "notes": "Online Remotes, Offline Remotes and Add remote with code sections",
+  "notes": "Adding a remote with a code now needs its PIN",
   "files": {
-    "server.js": "f9070a6ad25531c78f36a0cb28b91f7dc9a60688b2037fc96067124bafce09cc",
-    "package.json": "8dde10e547b799f0198112ba025dd8b423b36a140f9a6ea95b2b8af75b65ffcd",
-    "public/app.js": "d53e50edb913a86e423f36a7aa936dcbfefce08637ca7a20fb247d4113519fa1",
-    "public/index.html": "41a4b99be4551f261f1cfca9fc799e2657057db758e5e065e4a17c43923c2d36",
-    "public/style.css": "673b29f2264e460253ffbb05a40994e6cbf2024c04fa07f0211a862268eac317"
+    "server.js": "0521f9cc206fee910e88a487c6add4a28c72af2645643bce72dfce7213c97767",
+    "package.json": "14cd5719e6f080590db742bf8c9f06ea9a26f09b75dc9fe3e68291f9076241f4",
+    "public/app.js": "23f17f90bffd092a9e824e4b46950bf07449662ab38d04b62730e755fe87bf09",
+    "public/index.html": "70ce757795ab9391ab88ee6fcbadbe31a7555842c2e43c71a5a98084d15ec6a5",
+    "public/style.css": "f1fb051e8591ad0eef05c1a1115a75d01cf29e25d27de62ddf5373610b37aa5e"
   }
 }

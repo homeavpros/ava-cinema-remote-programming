@@ -632,6 +632,41 @@ function configureCompanion(c, url, token) {
     });
   });
 }
+/** Check a remote's PIN without opening a screen. Resolves to { ok, token, reason }. */
+function pairWithPin(c, pin) {
+  return new Promise((resolve) => {
+    let buf = Buffer.alloc(0), done = false, token = null;
+    const sock = connectCompanion(c);
+    const finish = (r) => { if (done) return; done = true; clearTimeout(timer); sock.destroy(); resolve(r); };
+    const timer = setTimeout(() => finish({ ok: false, reason: "timeout" }), 15000);
+    const send = (obj) => {
+      const body = Buffer.from(JSON.stringify(obj));
+      const head = Buffer.alloc(5);
+      head[0] = 1;
+      head.writeUInt32BE(body.length, 1);
+      sock.write(Buffer.concat([head, body]));
+    };
+    sock.on("error", () => finish({ ok: false, reason: "timeout" }));
+    sock.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 5) {
+        const len = buf.readUInt32BE(1);
+        if (buf.length < 5 + len) break;
+        const type = buf[0];
+        const payload = buf.subarray(5, 5 + len);
+        buf = buf.subarray(5 + len);
+        if (type !== 1) continue;
+        let msg;
+        try { msg = JSON.parse(payload.toString()); } catch { continue; }
+        if (msg.type === "hello") send({ type: "auth", token: "", pin, display: -1 });
+        else if (msg.type === "token") token = msg.token;
+        else if (msg.type === "configured") finish({ ok: true, token });
+        else if (msg.type === "authfail") finish({ ok: false, reason: "wrong-pin" });
+      }
+    });
+  });
+}
+
 setInterval(async () => {
   const url = relayUrl();
   if (!url) return;
@@ -1036,9 +1071,11 @@ const server = createServer(async (req, res) => {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       const base = relayUrl();
       if (!base) return sendJson(res, 400, { error: "Save your relay address first." });
-      const { code } = await readBody(req);
+      const { code, pin } = await readBody(req);
       const c = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(c)) return sendJson(res, 400, { error: "Enter the 8-character code shown on the remote, like K7QM-2XPA." });
+      const p = String(pin || "").replace(/\D/g, "");
+      if (!/^\d{4,8}$/.test(p)) return sendJson(res, 400, { error: "Enter the remote's Pairing PIN (in the companion app: Options → Pairing PIN)." });
       let room;
       try {
         const r = await doFetch(base.replace(/\/+$/, "") + "/pair?code=" + c);
@@ -1056,12 +1093,19 @@ const server = createServer(async (req, res) => {
         return sendJson(res, 400, { error: "The code is right, but the remote didn't answer. Make sure the companion app is sharing, then try again." });
       }
       const id = String(info.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+      const paired = await pairWithPin(target, p);
+      if (!paired.ok) {
+        return sendJson(res, 400, { error: paired.reason === "wrong-pin"
+          ? "Wrong PIN. Check it in the remote's companion app: Options → Pairing PIN. (After 5 wrong tries it locks for 5 minutes.)"
+          : "The remote didn't answer while checking the PIN. Try again." });
+      }
+      if (paired.token) await saveToken(id, paired.token).catch(() => {});
       const displays = Array.isArray(info.displays) && info.displays.length
         ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
         : [{ id: 0, width: 0, height: 0 }];
       await rememberRemote(id, { name: String(info.name || "AVA Remote").slice(0, 80), room, displays });
       companions.set(id, { id, name: String(info.name || "AVA Remote").slice(0, 80), relayRoom: room, viaAddress: "relay", displays, seen: Date.now() });
-      return sendJson(res, 200, { name: info.name || "AVA Remote" });
+      return sendJson(res, 200, { name: info.name || "AVA Remote", paired: true });
     }
     if (url.pathname === "/api/relay") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });

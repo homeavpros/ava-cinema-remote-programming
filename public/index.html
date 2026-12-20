@@ -78,9 +78,10 @@
 
       <div class="sectionHead"><h2>Add remote with code</h2></div>
       <div class="card away">
-        <p class="cardHint">For a remote that’s never been on this Wi-Fi. On the remote, open the companion app → Options → Add this remote to a computer, then type the code it shows.</p>
+        <p class="cardHint">For a remote that’s never been on this Wi-Fi. On the remote, open the companion app → Options → Add this remote to a computer, then type the code it shows and the remote’s Pairing PIN.</p>
         <form id="addCodeForm" class="inline">
-          <input id="addCodeInput" placeholder="Code from the remote, like K7QM-2XPA" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Code from the remote">
+          <input id="addCodeInput" placeholder="Code, like K7QM-2XPA" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Code from the remote">
+          <input id="addPinInput" class="pinBox" placeholder="PIN" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="Pairing PIN from the remote">
           <button type="submit" class="btn secondary">Add remote</button>
         </form>
         <p id="addCodeMsg" class="msg" role="status"></p>

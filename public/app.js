@@ -152,10 +152,11 @@ $("addCodeForm").onsubmit = async (e) => {
   msg.textContent = "Looking for the remote…";
   btn.disabled = true;
   try {
-    const { name } = await api("/api/relay/add", { code: $("addCodeInput").value });
+    const { name } = await api("/api/relay/add", { code: $("addCodeInput").value, pin: $("addPinInput").value });
     $("addCodeInput").value = "";
+    $("addPinInput").value = "";
     msg.className = "msg ok";
-    msg.textContent = `Added ${name}. It's under Online Remotes when it's sharing. Click Open and enter the PIN shown on the remote.`;
+    msg.textContent = `Added ${name}. It's under Online Remotes while it's sharing — click Open, no PIN needed.`;
     refreshDevices();
     refreshRelay();
   } catch (err) {
@@ -327,7 +328,7 @@ class ScreenView {
     this.overlay.innerHTML = "";
     const title = document.createElement("div");
     title.className = "pinTitle";
-    title.textContent = wrong ? "That PIN didn’t match. Try again." : "Enter the PIN shown in the companion app on the remote";
+    title.textContent = wrong ? "That PIN didn’t match. Try again." : "Enter the remote’s PIN (companion app → Options → Pairing PIN)";
     const form = document.createElement("form");
     form.className = "pinForm";
     const input = document.createElement("input");
