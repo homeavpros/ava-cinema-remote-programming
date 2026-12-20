@@ -32,6 +32,8 @@ class MainActivity : Activity() {
 
     private lateinit var accessStatus: TextView
     private lateinit var accessButton: Button
+    private lateinit var restrictedHelp: TextView
+    private lateinit var appInfoButton: Button
     private lateinit var shareStatus: TextView
     private lateinit var shareButton: Button
     private lateinit var pinText: TextView
@@ -71,6 +73,18 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         card1.addView(accessButton)
+        restrictedHelp = label(
+            "Switch grayed out (“Restricted setting”)? Tap Open app info below, then the ⋮ menu → “Allow restricted settings”. Then come back and tap Open Accessibility settings again.",
+            13f, muted
+        ).apply { setPadding(0, dp(12), 0, dp(8)) }
+        card1.addView(restrictedHelp)
+        appInfoButton = button("Open app info", primary = false) {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        card1.addView(appInfoButton)
         column.addView(card1)
 
         // Step 2: share
@@ -116,6 +130,8 @@ class MainActivity : Activity() {
         accessStatus.text = if (accessOn) "✓ On" else "Off. Tap below, find “AVA Remote Companion” and switch it on."
         accessStatus.setTextColor(if (accessOn) green else amber)
         accessButton.visibility = if (accessOn) View.GONE else View.VISIBLE
+        restrictedHelp.visibility = if (accessOn) View.GONE else View.VISIBLE
+        appInfoButton.visibility = if (accessOn) View.GONE else View.VISIBLE
 
         val computer = AppState.connectedComputer
         shareStatus.text = when {
