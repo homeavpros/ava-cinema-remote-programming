@@ -43,3 +43,8 @@ android {
     }
 }
 
+
+dependencies {
+    // WebSocket client for the relay ("away from home")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+}

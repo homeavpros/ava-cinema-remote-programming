@@ -203,8 +203,10 @@ class MainActivity : Activity() {
         val computer = AppState.connectedComputer
         shareStatus.text = when {
             !AppState.sharing -> "Not sharing. Tap Start, then “Start now” on the next screen."
+            computer != null && computer.startsWith("127.") -> "✓ Connected to your computer through the relay (away from home)"
             computer != null -> "✓ Connected to computer $computer"
-            else -> "Sharing. Waiting for your computer… (open AVA Cinema Remote Programming)"
+            else -> "Sharing. Waiting for your computer… (open AVA Cinema Remote Programming)" +
+                (if (RelayClient.relayUrl(this) != null) "\nAway from home: ${RelayClient.state}" else "")
         }
         shareStatus.setTextColor(if (AppState.sharing) green else muted)
         shareButton.text = if (AppState.sharing) "Stop" else "Start"

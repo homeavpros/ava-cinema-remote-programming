@@ -1,0 +1,164 @@
+package com.homeavpros.avacompanion
+
+import android.content.Context
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONObject
+import java.net.Socket
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/**
+ * "Away from home": while sharing, keep a connection open to the user's own relay
+ * (a Cloudflare Worker). When the desktop app connects through the relay, open a
+ * matching connection and bridge it to our own local server, so everything (PIN,
+ * video, taps) works exactly like on the home network.
+ */
+object RelayClient {
+    private const val PREFS = "companion"
+    private val http = OkHttpClient.Builder()
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    @Volatile private var running = false
+    @Volatile private var control: WebSocket? = null
+    @Volatile var state = "Off"
+        private set
+    private var appCtx: Context? = null
+
+    fun relayUrl(ctx: Context): String? =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("relayUrl", null)
+
+    /** Random id for this remote on the relay (made once). */
+    fun room(ctx: Context): String {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        var r = prefs.getString("relayRoom", null)
+        if (r == null) {
+            val b = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            r = b.joinToString("") { "%02x".format(it) }
+            prefs.edit().putString("relayRoom", r).apply()
+        }
+        return r
+    }
+
+    /** Called by a paired computer on the home network. */
+    fun setRelayUrl(ctx: Context, url: String) {
+        if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1")) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("relayUrl", null) == url) return
+        prefs.edit().putString("relayUrl", url).apply()
+        if (running) { stop(); start(ctx) }
+    }
+
+    fun clear(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("relayUrl").apply()
+        stop()
+    }
+
+    private fun base(ctx: Context): String? = relayUrl(ctx)?.trimEnd('/')?.replaceFirst(Regex("^http"), "ws")
+
+    fun start(ctx: Context) {
+        if (running) return
+        val app = ctx.applicationContext
+        appCtx = app
+        if (base(app) == null) { state = "Off"; return }
+        running = true
+        thread(name = "relay") {
+            var delay = 2000L
+            while (running) {
+                val opened = connectControl(app)
+                if (opened) delay = 2000L
+                // Wait while connected; reconnect with a growing delay if it drops
+                while (running && control != null) {
+                    try { control?.send("ping") } catch (_: Exception) {}
+                    try { Thread.sleep(30_000) } catch (_: InterruptedException) { break }
+                }
+                if (!running) break
+                try { Thread.sleep(delay) } catch (_: InterruptedException) { break }
+                delay = minOf(delay * 2, 60_000L)
+            }
+        }
+    }
+
+    fun stop() {
+        running = false
+        try { control?.close(1000, "stop") } catch (_: Exception) {}
+        control = null
+        state = "Off"
+    }
+
+    private fun connectControl(ctx: Context): Boolean {
+        val b = base(ctx) ?: return false
+        val room = room(ctx)
+        val done = java.util.concurrent.CountDownLatch(1)
+        var ok = false
+        state = "Connecting"
+        val ws = http.newWebSocket(Request.Builder().url("$b/ws?room=$room&role=remote").build(), object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                ok = true
+                control = webSocket
+                state = "Connected"
+                done.countDown()
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (text == "pong") return
+                try {
+                    val msg = JSONObject(text)
+                    if (msg.optString("type") == "open") openData(b, room, msg.optString("conn"))
+                } catch (_: Exception) {}
+            }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost(webSocket) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                state = "Can't reach relay"
+                lost(webSocket)
+                done.countDown()
+            }
+        })
+        done.await(20, TimeUnit.SECONDS)
+        if (!ok) { try { ws.cancel() } catch (_: Exception) {} }
+        return ok
+    }
+
+    private fun lost(ws: WebSocket) {
+        if (control === ws) {
+            control = null
+            if (running) state = "Reconnecting"
+        }
+    }
+
+    /** Bridge one relay connection to our own server on 127.0.0.1. */
+    private fun openData(base: String, room: String, conn: String) {
+        if (!Regex("^[A-Za-z0-9]{8,40}$").matches(conn)) return
+        thread(name = "relay-data") {
+            val local = try { Socket("127.0.0.1", AppState.TCP_PORT).apply { tcpNoDelay = true } } catch (_: Exception) { return@thread }
+            http.newWebSocket(Request.Builder().url("$base/ws?room=$room&role=data&conn=$conn").build(), object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    thread(name = "relay-up") {
+                        val buf = ByteArray(64 * 1024)
+                        try {
+                            val input = local.getInputStream()
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                if (!webSocket.send(buf.toByteString(0, n))) break
+                            }
+                        } catch (_: Exception) {}
+                        webSocket.close(1000, "done")
+                    }
+                }
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                    try { local.getOutputStream().write(bytes.toByteArray()) } catch (_: Exception) { webSocket.close(1000, "local closed") }
+                }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { try { local.close() } catch (_: Exception) {} }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { try { local.close() } catch (_: Exception) {} }
+            })
+        }
+    }
+}

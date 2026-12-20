@@ -78,6 +78,8 @@ class StreamService : Service() {
     private var screenWidth = 0
     private var screenHeight = 0
     @Volatile private var lastRejectNotice = 0L
+    @Volatile private var pinFailures = 0
+    @Volatile private var pinLockedUntil = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -118,6 +120,7 @@ class StreamService : Service() {
             AppState.sharing = true
             AppState.lastError = null
             keepAwake()
+            RelayClient.start(this) // "away from home", if a relay is set
             startEncoder(proj)
             startServer()
             startBeacon()
@@ -234,7 +237,8 @@ class StreamService : Service() {
                     // Lets a computer that connects by address see who we are
                     val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
                     sendJson(out, JSONObject().put("type", "info").put("id", id).put("name", deviceName())
-                        .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() }))
+                        .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
+                        .put("room", RelayClient.room(this)))
                     continue
                 }
                 if (!authed) {
@@ -242,10 +246,17 @@ class StreamService : Service() {
                     val token = msg.optString("token")
                     val pin = msg.optString("pin")
                     var newToken: String? = null
+                    val lockedOut = System.currentTimeMillis() < pinLockedUntil
                     authed = when {
                         AppState.isTrusted(this, token) -> true
-                        pin.isNotEmpty() && pin == AppState.pin(this) -> { newToken = AppState.trustNewComputer(this); true }
+                        lockedOut -> false
+                        pin.isNotEmpty() && pin == AppState.pin(this) -> { pinFailures = 0; newToken = AppState.trustNewComputer(this); true }
                         else -> false
+                    }
+                    if (!authed && pin.isNotEmpty() && !lockedOut) {
+                        // 5 wrong PINs locks pairing for 5 minutes
+                        pinFailures++
+                        if (pinFailures >= 5) { pinFailures = 0; pinLockedUntil = System.currentTimeMillis() + 5 * 60_000 }
                     }
                     if (!authed) {
                         sendJson(out, JSONObject().put("type", "authfail")
@@ -274,6 +285,7 @@ class StreamService : Service() {
                     continue
                 }
                 // Commands from the computer
+                if (msg.optString("type") == "setRelay") { RelayClient.setRelayUrl(this, msg.optString("url")); continue }
                 if (msg.optString("type") == "reset") requestKeyFrame()
                 else main.post { ControlService.instance?.handle(msg, videoWidth, videoHeight, screenWidth, screenHeight) ?: Unit }
                 if (msg.optString("type") == "key" && msg.optInt("keycode") == 224) refreshWake()
@@ -413,6 +425,7 @@ class StreamService : Service() {
                     .put("app", "ava-companion").put("v", 1)
                     .put("id", id).put("name", deviceName()).put("port", AppState.TCP_PORT)
                     .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
+                    .put("room", RelayClient.room(this))
                     .toString().toByteArray()
                 for (addr in broadcastAddresses()) {
                     try { socket.send(DatagramPacket(msg, msg.size, addr, AppState.BEACON_PORT)) } catch (_: Exception) {}
@@ -475,6 +488,7 @@ class StreamService : Service() {
     }
 
     override fun onDestroy() {
+        RelayClient.stop()
         running = false
         AppState.sharing = false
         AppState.connectedComputer = null
