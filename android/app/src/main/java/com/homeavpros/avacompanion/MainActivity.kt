@@ -220,7 +220,8 @@ class MainActivity : Activity() {
         acc.addView(accCard)
         val restrictedCard = card()
         restrictedHelp = label(
-            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting: the app reinstalls itself the way an app store would, then try the switch again. Or use Open app info → ⋮ → “Allow restricted settings” if your remote shows it.",
+            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting: the app reinstalls itself the way an app store would, then try the switch again.\n\n" +
+            "Or: first tap the grayed-out switch once (so Android shows “Restricted setting”), then tap Open app info → ⋮ (top right) → “Allow restricted settings”. The ⋮ only appears after that first try, and some remotes don't have it at all; then use Fix restricted setting.",
             13f, muted
         ).apply { setPadding(0, 0, 0, dp(10)) }
         restrictedCard.addView(restrictedHelp)
