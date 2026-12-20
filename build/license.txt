@@ -1,4 +1,5 @@
 AVA Cinema Remote Companion Desktop
+Published by Home AV Pros
 
 AVA Cinema Remote Companion Desktop lets you see and control an Android device (such as an AVA Cinema Remote) from this computer over your local Wi-Fi network.
 

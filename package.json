@@ -1,9 +1,12 @@
 {
   "name": "ava-cinema-remote-programming",
   "productName": "AVA Cinema Remote Companion Desktop",
-  "version": "3.6.0",
+  "version": "3.6.1",
   "description": "See and control an AVA Cinema Remote's screens from your computer, at home or away",
-  "author": "Remote Mirror",
+  "author": {
+    "name": "Home AV Pros",
+    "email": "sales@homeavpros.com"
+  },
   "type": "module",
   "main": "main.js",
   "scripts": {
@@ -21,7 +24,7 @@
   "build": {
     "appId": "com.remotemirror.app",
     "productName": "AVA Cinema Remote Companion Desktop",
-    "copyright": "Includes scrcpy server (Apache 2.0) by Genymobile",
+    "copyright": "Copyright © 2026 Home AV Pros. Includes scrcpy server (Apache 2.0) by Genymobile.",
     "files": [
       "main.js",
       "server.js",
@@ -39,7 +42,8 @@
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico",
-      "artifactName": "AVA-Cinema-Remote-Companion-Desktop-Setup-${version}.exe"
+      "artifactName": "AVA-Cinema-Remote-Companion-Desktop-Setup-${version}.exe",
+      "legalTrademarks": "Home AV Pros"
     },
     "nsis": {
       "oneClick": false,
@@ -50,7 +54,8 @@
       "shortcutName": "AVA Cinema Remote Companion Desktop",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
-      "license": "build/license.txt"
+      "license": "build/license.txt",
+      "installerHeaderIcon": "build/icon.ico"
     },
     "publish": null,
     "mac": {

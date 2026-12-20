@@ -1,12 +1,12 @@
 {
-  "version": "3.6.0",
+  "version": "3.6.1",
   "minShell": "2.2.0",
-  "notes": "PIN is forgotten after 10 minutes without connecting",
+  "notes": "Published by Home AV Pros",
   "files": {
     "server.js": "1f5d32c5e0635821001eececa115156d03731c1a8845bc6682361b5d04725659",
-    "package.json": "0cf068ca7b315a99b236ea56dd037af036d443f58c5469ec67d16a4c5b71a5d2",
+    "package.json": "ced51ea987fb8ffa0cb5b5bbe51a47ae7b57a16a3f08623d4e340f6e16a160dd",
     "public/app.js": "fdcde45925b89b230ba4743d241e4da4651ad87656657531b6043d4454fcf620",
-    "public/index.html": "4d6b3522c9ba0194e5b1d5cd8ab69c3988400b2ee27ec1b2f073c66835f06380",
+    "public/index.html": "61070a219204ef6b743a5530f9e6b25169ce30f96f1a50589422c148eab21c22",
     "public/style.css": "62ba9dcf83ec9ab49fb271e07c216734f859690845ddc5f1b289bb1037ea5469"
   }
 }

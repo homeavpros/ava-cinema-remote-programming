@@ -181,6 +181,10 @@ class MainActivity : Activity() {
 
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
         column.addView(errorText)
+        column.addView(label("Published by Home AV Pros · Not affiliated with or endorsed by AVA.", 12f, Color.parseColor("#6D717C")).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(4))
+        })
         pages["main"] = scroll(column)
 
         // ---------- Options menu ----------
