@@ -183,7 +183,13 @@ function renderRelay(r) {
     li.querySelector(".dot").classList.add(rem.online ? "green" : "red");
     li.querySelector(".addr").textContent = rem.name;
     li.querySelector(".state").textContent = rem.where;
-    if (rem.reason) li.title = rem.reason;
+    if (rem.reason) {
+      li.title = rem.reason;
+      const why = document.createElement("div");
+      why.className = "why";
+      why.textContent = rem.reason;
+      li.querySelector(".addr").append(why);
+    }
     list.append(li);
   }
   const msgEl = $("relayMsg");

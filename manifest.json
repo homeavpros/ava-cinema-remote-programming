@@ -1,12 +1,12 @@
 {
-  "version": "2.10.5",
+  "version": "2.10.6",
   "minShell": "2.2.0",
-  "notes": "Checks that the relay can actually link connections",
+  "notes": "Shows where an away-from-home connection stops",
   "files": {
-    "server.js": "c2e7b83d2e7b16587657058eeae15eb99156500f1b7f35cbebb39e8258e29138",
-    "package.json": "0d6969c3c19e915ef1b7671d5f8ebd16e90c7f16fc0a20998ec7c174b4f11967",
-    "public/app.js": "fd74939b57b6553c91703b64d1a544eec58e807709da82da9070f0fd8af3a9b8",
+    "server.js": "b0a995cd72d738ac9dfe3e97f63de6a55de05787e7ecce9c00e69efec5f7a274",
+    "package.json": "6bed5d433a846e5bc353f728b72d5e1e24eff4a6d5e57bd2ce6ed4c5394fd713",
+    "public/app.js": "c08d53a43be8f617a15f4cde5e074748888884317183abf7768af31d07d61536",
     "public/index.html": "7153c57b7bbcffb95ceaa9e650103ce4b3a208321c3998e9b52623b396c93197",
-    "public/style.css": "5663d14285ebf9d28c56008e28680116fab1d183e38bbd640a60f568ce905fee"
+    "public/style.css": "ae7e7474e0ee2708daa228e6bde1142a7c1c495f595799e2c6afccce88305b65"
   }
 }

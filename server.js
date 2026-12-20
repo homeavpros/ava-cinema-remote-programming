@@ -656,12 +656,20 @@ function probeCompanion(address) {
       resolve(result);
     };
     // Through the relay the first connection can take a while (internet + encryption setup)
+    let opened = false, gotBytes = false;
     const timer = setTimeout(() => {
-      if (!hello) t.lastError = t.relayRoom ? "isn't connected to the relay (no answer)" : "took too long to answer";
+      if (!hello) {
+        t.lastError = !t.relayRoom ? "took too long to answer"
+          : !opened ? "couldn't open a connection to the relay"
+          : !gotBytes ? "didn't answer the relay (it may not be sharing, or not connected to this relay)"
+          : "answered but didn't finish connecting";
+      } else t.lastError = "answered but didn't finish connecting";
       finish(hello ? { ...hello, displays: null } : null);
     }, t.relayRoom ? 12000 : 4000);
     sock.on("error", (e) => { t.lastError = e?.message || "connection failed"; finish(null); });
+    sock.on("connect", () => { opened = true; });
     sock.on("data", (chunk) => {
+      gotBytes = true;
       buf = Buffer.concat([buf, chunk]);
       while (buf.length >= 5) {
         const len = buf.readUInt32BE(1);
@@ -1038,7 +1046,10 @@ const server = createServer(async (req, res) => {
           name: r.name,
           online: live,
           where: live ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi") : "Not online",
-          reason: live ? "" : why ? (/isn't connected/.test(why) ? "The remote isn't connected to the relay" : `The remote ${why.replace(/\.$/, "")}`) : "",
+          reason: live ? "" : why
+            ? (/isn't connected to the relay\. Make sure/.test(why) ? "The remote isn't connected to the relay"
+              : /^(couldn't|didn't|answered|took)/.test(why) ? `The remote ${why}` : why.replace(/\.$/, ""))
+            : "Checking…",
         };
       });
       const chk = u ? await checkRelayCached(u) : null;

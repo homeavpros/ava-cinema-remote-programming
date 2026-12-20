@@ -31,6 +31,14 @@ object RelayClient {
     @Volatile private var control: WebSocket? = null
     @Volatile var state = "Off"
         private set
+
+    // For the "Away from home" box: what happened with requests from the relay
+    @Volatile var requests = 0
+        private set
+    @Volatile var lastRequestAt = 0L
+        private set
+    @Volatile var lastResult = ""
+        private set
     private var appCtx: Context? = null
 
     fun relayUrl(ctx: Context): String? =
@@ -140,11 +148,18 @@ object RelayClient {
 
     /** Bridge one relay connection to our own server on 127.0.0.1. */
     private fun openData(base: String, room: String, conn: String) {
-        if (!Regex("^[A-Za-z0-9]{8,40}$").matches(conn)) return
+        requests++
+        lastRequestAt = System.currentTimeMillis()
+        lastResult = "opening"
+        if (!Regex("^[A-Za-z0-9]{8,40}$").matches(conn)) { lastResult = "bad request"; return }
         thread(name = "relay-data") {
-            val local = try { Socket("127.0.0.1", AppState.TCP_PORT).apply { tcpNoDelay = true } } catch (_: Exception) { return@thread }
+            val local = try { Socket("127.0.0.1", AppState.TCP_PORT).apply { tcpNoDelay = true } } catch (e: Exception) {
+                lastResult = "couldn't reach own server (${e.message})"
+                return@thread
+            }
             http.newWebSocket(Request.Builder().url("$base/ws?room=$room&role=data&conn=$conn").build(), object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
+                    lastResult = "OK"
                     thread(name = "relay-up") {
                         val buf = ByteArray(64 * 1024)
                         try {
@@ -162,8 +177,17 @@ object RelayClient {
                     try { local.getOutputStream().write(bytes.toByteArray()) } catch (_: Exception) { webSocket.close(1000, "local closed") }
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { try { local.close() } catch (_: Exception) {} }
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { try { local.close() } catch (_: Exception) {} }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (lastResult != "OK") lastResult = "couldn't open the relay side (${response?.code ?: t.message})"
+                    try { local.close() } catch (_: Exception) {}
+                }
             })
         }
+    }
+
+    fun summary(): String {
+        if (requests == 0) return "no requests from your computer yet"
+        val t = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(lastRequestAt))
+        return "$requests request${if (requests == 1) "" else "s"} from your computer, last at $t ($lastResult)"
     }
 }
