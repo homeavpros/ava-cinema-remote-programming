@@ -454,6 +454,43 @@ class ScreenView {
       .finally(() => { this.imageBusy = false; });
   }
 
+  // For a second screen (keypad), its keys can sit to one side with black space on the other.
+  // Find the non-black content box now and then, so we can center it in the display area.
+  updateCenter(src, srcW, srcH) {
+    if (this.display === 0) { this.offX = 0; this.offY = 0; return; }
+    const now = performance.now();
+    if (this.centerAt && now - this.centerAt < 1500 && this.box && this.box.sw === srcW) return;
+    this.centerAt = now;
+    const pw = Math.min(160, srcW), ph = Math.max(1, Math.round(srcH * (pw / srcW)));
+    if (!this.probe) this.probe = document.createElement("canvas");
+    this.probe.width = pw; this.probe.height = ph;
+    const pctx = this.probe.getContext("2d", { willReadFrequently: true });
+    pctx.drawImage(src, 0, 0, pw, ph);
+    const px = pctx.getImageData(0, 0, pw, ph).data;
+    let x0 = pw, y0 = ph, x1 = -1, y1 = -1;
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        const i = (y * pw + x) * 4;
+        if (px[i] > 16 || px[i + 1] > 16 || px[i + 2] > 16) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return; // all black right now: keep the last offset
+    const kx = srcW / pw, ky = srcH / ph;
+    const cx0 = x0 * kx, cx1 = (x1 + 1) * kx, cy0 = y0 * ky, cy1 = (y1 + 1) * ky;
+    // Shift so the content box's center lines up with the display center
+    let ox = Math.round(srcW / 2 - (cx0 + cx1) / 2);
+    let oy = Math.round(srcH / 2 - (cy0 + cy1) / 2);
+    // Ignore tiny offsets (and leave full-screen content alone)
+    if (Math.abs(ox) < 4) ox = 0;
+    if (Math.abs(oy) < 4) oy = 0;
+    this.offX = ox;
+    this.offY = oy;
+    this.box = { sw: srcW };
+  }
+
   // Draw a frame of the device screen (srcW x srcH), applying this screen's rotate/flip setting
   paint(src, srcW, srcH) {
     if (src !== this.raw) {
@@ -464,6 +501,19 @@ class ScreenView {
     }
     this.srcW = srcW;
     this.srcH = srcH;
+    this.updateCenter(src, srcW, srcH);
+    const ox = this.offX || 0, oy = this.offY || 0;
+    // If the content needs centering, draw it shifted on a black canvas of the same size
+    let drawSrc = src;
+    if (ox !== 0 || oy !== 0) {
+      if (!this.centered) this.centered = document.createElement("canvas");
+      if (this.centered.width !== srcW || this.centered.height !== srcH) { this.centered.width = srcW; this.centered.height = srcH; }
+      const cc = this.centered.getContext("2d");
+      cc.fillStyle = "#000";
+      cc.fillRect(0, 0, srcW, srcH);
+      cc.drawImage(src, ox, oy);
+      drawSrc = this.centered;
+    }
     const rot = this.rotation, swap = rot === 90 || rot === 270;
     const cw = swap ? srcH : srcW, ch = swap ? srcW : srcH;
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
@@ -477,11 +527,11 @@ class ScreenView {
     if (rot === 90) { ctx.translate(cw, 0); ctx.rotate(Math.PI / 2); }
     else if (rot === 180) { ctx.translate(cw, ch); ctx.rotate(Math.PI); }
     else if (rot === 270) { ctx.translate(0, ch); ctx.rotate(-Math.PI / 2); }
-    ctx.drawImage(src, 0, 0, srcW, srcH);
+    ctx.drawImage(drawSrc, 0, 0, srcW, srcH);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  // Mouse position -> position on the device's own screen (undoing rotate/flip)
+  // Mouse position -> position on the device's own screen (undoing rotate/flip and any centering shift)
   toDevice(e) {
     const c = this.canvas;
     const r = c.getBoundingClientRect();
@@ -493,6 +543,9 @@ class ScreenView {
     if (this.rotation === 90) { x = cy; y = sh - 1 - cx; }
     else if (this.rotation === 180) { x = sw - 1 - cx; y = sh - 1 - cy; }
     else if (this.rotation === 270) { x = sw - 1 - cy; y = cx; }
+    // Undo the centering shift so taps land on the real key
+    x -= (this.offX || 0);
+    y -= (this.offY || 0);
     return {
       x: Math.max(0, Math.min(sw - 1, Math.round(x))),
       y: Math.max(0, Math.min(sh - 1, Math.round(y))),

@@ -1,11 +1,11 @@
 {
-  "version": "3.7.0",
+  "version": "3.8.0",
   "minShell": "2.2.0",
-  "notes": "Keypad shown at full size (removed auto-trim)",
+  "notes": "Keypad content centered; Enter triggers the keyboard's Next action",
   "files": {
     "server.js": "1f5d32c5e0635821001eececa115156d03731c1a8845bc6682361b5d04725659",
-    "package.json": "4e4d895e445a6fb67c294d3b47b62add8ef7033ec25890dc7cc16152ab9e1db4",
-    "public/app.js": "e7f6aa5705a8a630006a2e905098b331ddad9d39143fe1692ba85639b3eb9321",
+    "package.json": "0be415bdf704b832045213a191d40ecaf1bcbea0e8489a9157ea9542dfe75e6a",
+    "public/app.js": "bd1f62cb345fe0e15369e05b6cd184f2ef5f467f1904bea6016f5b0860489841",
     "public/index.html": "61070a219204ef6b743a5530f9e6b25169ce30f96f1a50589422c148eab21c22",
     "public/style.css": "62ba9dcf83ec9ab49fb271e07c216734f859690845ddc5f1b289bb1037ea5469"
   }

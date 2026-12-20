@@ -237,8 +237,38 @@ class ControlService : AccessibilityService() {
 
     private fun pressEnter() {
         val node = focusedField() ?: return
+        // First try the keyboard's own action (Next / Go / Done / Search)
+        var done = false
         if (Build.VERSION.SDK_INT >= 30) {
-            node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            done = node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
         }
+        // If that didn't take, move to the next text field ourselves (acts like "Next")
+        if (!done && !focusNextField(node)) {
+            // Last resort: try the plain click action on the field
+            node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
+    }
+
+    /** Move keyboard focus to the next editable field after [current], like the keyboard's Next button. */
+    private fun focusNextField(current: AccessibilityNodeInfo): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val fields = ArrayList<AccessibilityNodeInfo>()
+        collectEditable(root, fields)
+        if (fields.size < 2) return false
+        val curBounds = android.graphics.Rect().also { current.getBoundsInScreen(it) }
+        // Order fields top-to-bottom, then left-to-right
+        fields.sortWith(compareBy({ rectOf(it).top }, { rectOf(it).left }))
+        val idx = fields.indexOfFirst { rectOf(it) == curBounds }
+        val next = if (idx >= 0 && idx + 1 < fields.size) fields[idx + 1] else return false
+        return next.performAction(AccessibilityNodeInfo.ACTION_FOCUS) or
+            next.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
+    }
+
+    private fun rectOf(n: AccessibilityNodeInfo) = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+
+    private fun collectEditable(node: AccessibilityNodeInfo?, out: ArrayList<AccessibilityNodeInfo>) {
+        if (node == null) return
+        if (node.isEditable && node.isVisibleToUser) out.add(node)
+        for (i in 0 until node.childCount) collectEditable(node.getChild(i), out)
     }
 }
