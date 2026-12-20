@@ -430,56 +430,9 @@ async function autoConnect(devices) {
   return connected;
 }
 
-// --- Pairing with a QR code (like Android Studio) ---
-// The remote scans "WIFI:T:ADB;S:<name>;P:<password>;;", then announces a
-// pairing service with that name. We spot it and run "adb pair".
-let qrPairing = null; // { name, password, state, message, started }
-
-function randomString(len, chars) {
-  let s = "";
-  for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
-  return s;
-}
-
-function startQrPairing() {
-  const name = "ava-remote-" + randomString(6, "abcdefghijklmnopqrstuvwxyz0123456789");
-  const password = randomString(10, "abcdefghijkmnpqrstuvwxyz23456789");
-  qrPairing = { name, password, state: "waiting", message: "", started: Date.now() };
-  const session = qrPairing;
-  (async () => {
-    while (qrPairing === session && session.state === "waiting") {
-      if (Date.now() - session.started > 3 * 60 * 1000) {
-        session.state = "expired";
-        session.message = "The QR code expired. Make a new one to try again.";
-        return;
-      }
-      const svc = (await mdnsServices()).find((s) => s.type === "pairing" && s.name === session.name);
-      if (svc) {
-        session.state = "pairing";
-        try {
-          const out = await adb(["pair", svc.address, session.password], { timeout: 30000 });
-          if (/success/i.test(out)) {
-            session.state = "paired";
-            lastAutoConnect = 0;
-          } else {
-            session.state = "error";
-            session.message = out;
-          }
-        } catch (e) {
-          session.state = "error";
-          session.message = e.message;
-        }
-        return;
-      }
-      await sleep(1500);
-    }
-  })();
-  return { qr: `WIFI:T:ADB;S:${name};P:${password};;`, name };
-}
-
 // --- Pairing with just the 6-digit code (the address is found automatically) ---
 async function pairWithCode(code) {
-  const pairing = (await mdnsServices()).filter((s) => s.type === "pairing" && !s.name.startsWith("ava-remote-"));
+  const pairing = (await mdnsServices()).filter((s) => s.type === "pairing");
   if (!pairing.length) {
     throw new Error("Couldn't find the remote. On the remote, open Wireless debugging and tap \u201cPair device with pairing code\u201d, then try again while that window is showing.");
   }
@@ -582,7 +535,6 @@ const STATIC = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/style.css": ["style.css", "text/css; charset=utf-8"],
-  "/qrcode.js": ["qrcode.js", "text/javascript; charset=utf-8"],
 };
 
 async function readBody(req) {
@@ -632,15 +584,6 @@ const server = createServer(async (req, res) => {
       if (await autoConnect(devices)) devices = await listDevices();
       sendJson(res, 200, { devices });
       return;
-    }
-    if (req.method === "POST" && url.pathname === "/api/pair-qr") {
-      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
-      return sendJson(res, 200, startQrPairing());
-    }
-    if (req.method === "GET" && url.pathname === "/api/pair-qr") {
-      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
-      const q = qrPairing;
-      return sendJson(res, 200, q ? { state: q.state, message: q.message, name: q.name } : { state: "none" });
     }
     if (req.method === "POST" && url.pathname === "/api/pair-code") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });

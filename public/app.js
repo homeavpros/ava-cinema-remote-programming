@@ -154,39 +154,6 @@ $("pairForm").onsubmit = (e) => {
   });
 };
 
-// QR pairing: make a code when the section is opened, then watch for the result
-let qrTimer = null;
-async function startQr() {
-  clearInterval(qrTimer);
-  $("qrStatus").textContent = "On the device, tap “Pair device with QR code” and scan this.";
-  try {
-    const { qr } = await api("/api/pair-qr", {});
-    const q = qrcode(0, "M");
-    q.addData(qr);
-    q.make();
-    $("qrCode").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
-  } catch (e) {
-    $("qrStatus").textContent = e.message;
-    return;
-  }
-  qrTimer = setInterval(async () => {
-    const { state, message } = await api("/api/pair-qr").catch(() => ({}));
-    if (state === "pairing") $("qrStatus").textContent = "Found the device. Pairing…";
-    else if (state === "paired") {
-      clearInterval(qrTimer);
-      $("qrStatus").textContent = "Paired! The device will appear under Devices in a few seconds.";
-      refreshDevices();
-    } else if (state === "error" || state === "expired") {
-      clearInterval(qrTimer);
-      $("qrStatus").textContent = (message || "Pairing failed.") + " Close and reopen this section to try again.";
-    }
-  }, 1500);
-}
-document.querySelector("details.alt").addEventListener("toggle", (e) => {
-  if (e.target.open) startQr();
-  else clearInterval(qrTimer);
-});
-
 setInterval(() => { if (!setupEl.hidden) refreshDevices(); }, 4000);
 refreshDevices();
 // ---------- "Update now" ----------
