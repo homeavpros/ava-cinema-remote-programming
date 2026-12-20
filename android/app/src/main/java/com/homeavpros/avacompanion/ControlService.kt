@@ -34,9 +34,21 @@ class ControlService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        AppState.updateKeyboard(this)
+    }
+
+    /** Hide or bring back this remote's on-screen keyboard (Android 7+). */
+    fun setKeyboardHidden(hidden: Boolean) {
+        if (Build.VERSION.SDK_INT < 24) return
+        try {
+            softKeyboardController.setShowMode(
+                if (hidden) AccessibilityService.SHOW_MODE_HIDDEN else AccessibilityService.SHOW_MODE_AUTO
+            )
+        } catch (_: Exception) {}
     }
 
     override fun onDestroy() {
+        setKeyboardHidden(false)
         if (instance === this) instance = null
         super.onDestroy()
     }

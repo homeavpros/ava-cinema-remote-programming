@@ -318,6 +318,7 @@ class StreamService : Service() {
                     clientOut = out
                     socket.soTimeout = 0
                     AppState.connectedComputer = socket.inetAddress.hostAddress
+                    AppState.updateKeyboard(this)
                     val ok = JSONObject().put("type", "ready").put("name", deviceName())
                         .put("width", videoWidth).put("height", videoHeight)
                     if (newToken != null) ok.put("token", newToken)
@@ -338,6 +339,7 @@ class StreamService : Service() {
                 client = null
                 clientOut = null
                 AppState.connectedComputer = null
+                AppState.updateKeyboard(this)
             }
             try { socket.close() } catch (_: Exception) {}
         }
@@ -614,6 +616,7 @@ class StreamService : Service() {
         running = false
         AppState.sharing = false
         AppState.connectedComputer = null
+        AppState.updateKeyboard(this)
         try { client?.close() } catch (_: Exception) {}
         try { serverSocket?.close() } catch (_: Exception) {}
         try { beaconSocket?.close() } catch (_: Exception) {}

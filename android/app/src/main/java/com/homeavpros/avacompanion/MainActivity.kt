@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private lateinit var bottomBar: LinearLayout
     private lateinit var accessMenuButton: Button
     private lateinit var shareAccessHint: TextView
+    private lateinit var keyboardMenuButton: Button
 
     private fun column() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -186,6 +187,11 @@ class MainActivity : Activity() {
         val opts = subPage("Options", "main")
         accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
         opts.addView(accessMenuButton)
+        keyboardMenuButton = menuButton("Hide keyboard while connected") {
+            AppState.setHideKeyboardWhenConnected(this, !AppState.hideKeyboardWhenConnected(this))
+            refresh()
+        }
+        opts.addView(keyboardMenuButton)
         opts.addView(menuButton("Use a different relay") { showPage("relay") })
         opts.addView(menuButton("Add this remote to a computer") { showPage("add"); makeAddCode() })
         pages["options"] = scroll(opts)
@@ -377,6 +383,9 @@ class MainActivity : Activity() {
         accessMenuButton.text = "Allow control (once)   ·   " + (if (accessOn) "On" else "Off")
         accessMenuButton.setTextColor(if (accessOn) green else amber)
         shareAccessHint.visibility = if (accessOn) View.GONE else View.VISIBLE
+        val hideKb = AppState.hideKeyboardWhenConnected(this)
+        keyboardMenuButton.text = "Hide keyboard while connected   ·   " + (if (hideKb) "On" else "Off")
+        keyboardMenuButton.setTextColor(if (hideKb) green else muted)
         accessStatus.text = if (accessOn) "✓ On. Your computer can control this remote." else "Off"
         accessStatus.setTextColor(if (accessOn) green else amber)
         restrictedHelp.visibility = if (accessOn) View.GONE else View.VISIBLE

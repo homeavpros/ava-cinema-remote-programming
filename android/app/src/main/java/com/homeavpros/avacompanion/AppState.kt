@@ -58,4 +58,19 @@ object AppState {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("tokens").apply()
         newPin(ctx)
     }
+
+    /** Hide this remote's on-screen keyboard while a computer is connected (typing comes from the computer). */
+    fun hideKeyboardWhenConnected(ctx: Context) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("hideKeyboard", true)
+
+    fun setHideKeyboardWhenConnected(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("hideKeyboard", on).apply()
+        updateKeyboard(ctx)
+    }
+
+    /** Apply the setting now: hidden only while a computer is connected and the setting is on. */
+    fun updateKeyboard(ctx: Context) {
+        val hide = connectedComputer != null && hideKeyboardWhenConnected(ctx)
+        android.os.Handler(android.os.Looper.getMainLooper()).post { ControlService.instance?.setKeyboardHidden(hide) }
+    }
 }
