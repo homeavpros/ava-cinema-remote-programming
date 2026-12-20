@@ -147,16 +147,16 @@ async function refreshRelay() {
 
 $("relayForm").onsubmit = async (e) => {
   e.preventDefault();
-  const msg = $("relayMsg");
-  msg.className = "msg";
+  const msg = $("relayFormMsg");
+  msg.className = "menuMsg";
   msg.textContent = "Checking the relay…";
   try {
     const r = await api("/api/relay", { url: $("relayInput").value });
-    msg.className = "msg ok";
+    msg.className = "menuMsg ok";
     msg.textContent = r.builtIn ? "Using the built-in relay." : "Saved. Remotes need the same relay address in the companion app.";
     renderRelay(r);
   } catch (err) {
-    msg.className = "msg error";
+    msg.className = "menuMsg error";
     msg.textContent = err.message;
   }
 };
@@ -209,29 +209,45 @@ async function checkUpdate(force = false) {
   }
 }
 
-// "Check for updates" button (top-right of the Devices page)
+// Options menu (top-right of the Devices page)
+function setMenu(open) {
+  $("optionsMenu").hidden = !open;
+  $("optionsBtn").setAttribute("aria-expanded", String(open));
+}
+$("optionsBtn").onclick = (e) => { e.stopPropagation(); setMenu($("optionsMenu").hidden); };
+$("optionsMenu").addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => setMenu(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+$("relayMenuBtn").onclick = () => {
+  const panel = $("relayPanel");
+  panel.hidden = !panel.hidden;
+  $("relayMenuBtn").setAttribute("aria-expanded", String(!panel.hidden));
+  if (!panel.hidden) $("relayInput").focus();
+};
+
+// "Check for updates" (in the Options menu)
 $("checkUpdateBtn").onclick = async () => {
   const btn = $("checkUpdateBtn"), msg = $("checkUpdateMsg");
   btn.disabled = true;
   btn.classList.add("spin");
-  msg.className = "cornerMsg";
+  msg.className = "menuMsg";
   msg.textContent = "Checking…";
   try {
     const u = await checkUpdate(true);
     if (u && u.available) {
       msg.textContent = `Version ${u.available} is available`;
     } else {
-      msg.className = "cornerMsg ok";
+      msg.className = "menuMsg ok";
       msg.textContent = `You're up to date (version ${u?.current || "?"})`;
     }
   } catch (e) {
-    msg.className = "cornerMsg error";
+    msg.className = "menuMsg error";
     msg.textContent = "Couldn't check for updates. Check your internet connection.";
   } finally {
     btn.disabled = false;
     btn.classList.remove("spin");
     clearTimeout(btn._t);
-    btn._t = setTimeout(() => { msg.textContent = ""; }, 8000);
+    btn._t = setTimeout(() => { msg.textContent = ""; }, 15000);
   }
 };
 

@@ -18,6 +18,7 @@
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
       <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></symbol>
       <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="5"/><rect x="9.5" y="5" width="5" height="5" rx="1.2"/><circle cx="12" cy="15" r="2"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
       <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
     </defs>
   </svg>
@@ -31,8 +32,21 @@
   <!-- ===== Devices / setup ===== -->
   <section id="setup" class="page">
     <div class="cornerTools">
-      <span id="checkUpdateMsg" class="cornerMsg" role="status"></span>
-      <button id="checkUpdateBtn" class="btn secondary small"><svg><use href="#i-refresh"/></svg>Check for updates</button>
+      <button id="optionsBtn" class="btn secondary small" aria-haspopup="true" aria-expanded="false" aria-controls="optionsMenu"><svg><use href="#i-gear"/></svg>Options</button>
+      <div id="optionsMenu" class="optionsMenu" role="menu" hidden>
+        <button id="checkUpdateBtn" class="menuItem" role="menuitem"><svg><use href="#i-refresh"/></svg>Check for updates</button>
+        <p id="checkUpdateMsg" class="menuMsg" role="status"></p>
+        <div class="menuSep"></div>
+        <button id="relayMenuBtn" class="menuItem" role="menuitem" aria-expanded="false"><svg><use href="#i-link"/></svg>Use a different relay</button>
+        <div id="relayPanel" class="menuPanel" hidden>
+          <p class="menuHint">Only needed if you run your own relay. Leave empty to use the built-in one.</p>
+          <form id="relayForm" class="inline">
+            <input id="relayInput" placeholder="relay address" autocomplete="off" spellcheck="false" aria-label="Relay address">
+            <button type="submit" class="btn secondary small">Save</button>
+          </form>
+          <p id="relayFormMsg" class="menuMsg" role="status"></p>
+        </div>
+      </div>
     </div>
     <div class="setupInner">
       <div class="hero">
@@ -57,13 +71,6 @@
           <li>Paste it here and click Save.</li>
           <li>While at home, open each remote here once. After that it works from anywhere while the companion app is sharing.</li>
         </ol>
-        <details id="relayOther" class="alt">
-          <summary>Use a different relay</summary>
-          <form id="relayForm" class="inline">
-            <input id="relayInput" placeholder="relay address (leave empty for the built-in one)" autocomplete="off" spellcheck="false" aria-label="Relay address">
-            <button type="submit" class="btn secondary">Save</button>
-          </form>
-        </details>
         <ul id="relayRemotes" class="addressList"></ul>
         <form id="addCodeForm" class="inline" hidden>
           <input id="addCodeInput" placeholder="Code from the remote, like K7QM-2XPA" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Code from the remote">
