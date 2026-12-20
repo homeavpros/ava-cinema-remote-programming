@@ -259,3 +259,4 @@ details.alt summary:hover { color: var(--text); }
   .controlBar button { min-width: 44px; }
   .controlBar button span { display: none; }
 }
+.menuPanel .menuWide { width: 100%; margin-top: 8px; justify-content: center; }

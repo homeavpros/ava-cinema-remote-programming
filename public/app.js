@@ -160,6 +160,10 @@ $("relayForm").onsubmit = async (e) => {
     msg.textContent = err.message;
   }
 };
+$("relayDefaultBtn").onclick = () => {
+  $("relayInput").value = "";
+  $("relayForm").requestSubmit();
+};
 $("addCodeForm").onsubmit = async (e) => {
   e.preventDefault();
   const msg = $("relayMsg"), btn = e.target.querySelector("button");

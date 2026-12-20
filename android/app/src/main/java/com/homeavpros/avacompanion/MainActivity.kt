@@ -270,6 +270,13 @@ class MainActivity : Activity() {
             AppState.lastError = null
             refresh()
         })
+        rel.addView(button("Use default relay", primary = false) {
+            relayInput.setText("")
+            RelayClient.clear(this)
+            relayMsg.setTextColor(green); relayMsg.text = "Using the default (built-in) relay."
+            AppState.lastError = null
+            refresh()
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) })
         rel.addView(relayMsg)
         pages["relay"] = scroll(rel)
 

@@ -1,12 +1,12 @@
 {
-  "version": "3.2.0",
+  "version": "3.2.1",
   "minShell": "2.2.0",
-  "notes": "Less lag: late video is skipped instead of piling up",
+  "notes": "Use default relay button",
   "files": {
     "server.js": "f9070a6ad25531c78f36a0cb28b91f7dc9a60688b2037fc96067124bafce09cc",
-    "package.json": "c94de69b3a943d28c1cb2c8257fa98603b236fa7ed78d1ef4cd73e99f6209f1f",
-    "public/app.js": "8a51e7fa5f1ec883a4df7f50ac03b7f80540fe00624a6321f3d93134c8c64fb8",
-    "public/index.html": "695b60d66c2949882984a07e588fdefe3e77f2e9a2b67340e0307df434641d30",
-    "public/style.css": "057e86a5d20bf2c6ea8dd7992db214d7aabbb42706c0d3267d14fb9baee7b190"
+    "package.json": "7c6ad293d2a4b06c3d756fd7bda27df14e4c70ce2592cefd204e243f6d899cc7",
+    "public/app.js": "d319a5691e41170ad6968708a34087b1a82e5ba6a7cfe1634b019309051c7055",
+    "public/index.html": "4ff634f0565ff7ba83d3c32ca091bc160b3a9e4a25d121a44adc1a8fdf37c0ce",
+    "public/style.css": "7dfadb9b40ad195ab21042fbbb425194951eb4bd623c9e008f7bdf1d6cf6bda8"
   }
 }
