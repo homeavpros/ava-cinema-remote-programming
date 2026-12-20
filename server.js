@@ -1,0 +1,543 @@
+// AVA Cinema Remote Programming: show and control an Android device (e.g. an AVA Cinema Remote)
+// in a web browser, over Wi-Fi.
+//
+// How it works:
+//   Android device  <-- adb wireless debugging -->  this server  <-- WebSocket -->  browser
+// The server pushes the open-source scrcpy server to the device, receives its
+// H.264 video stream and forwards it to the browser. Taps, swipes and keys from
+// the browser are sent back to the device as scrcpy control messages.
+
+import { spawn, execFile } from "node:child_process";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+// When running as a downloaded update (outside the app bundle), the app
+// passes in the WebSocket library because node_modules isn't next to this file.
+const { WebSocketServer } = globalThis.__RM_WS ? { WebSocketServer: globalThis.__RM_WS } : await import("ws");
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+let PORT = Number(process.env.PORT || 8000);
+// Listen only on this computer by default. Anyone who can open the page can
+// control the device, so only set HOST=0.0.0.0 on a network you trust.
+let HOST = process.env.HOST || "127.0.0.1";
+let ADB = process.env.ADB || "adb";
+export function setAdbPath(p) { ADB = p; }
+const MAX_SIZE = Number(process.env.MAX_SIZE || 1280); // longest video side, px
+const BIT_RATE = Number(process.env.BIT_RATE || 4_000_000);
+const MAX_FPS = Number(process.env.MAX_FPS || 30);
+
+const APP_VERSION = (() => {
+  try { return JSON.parse(readFileSync(path.join(__dirname, "package.json"), "utf8")).version; } catch { return ""; }
+})();
+
+const SCRCPY_VERSION = "3.3.4"; // must match vendor/scrcpy-server exactly
+// Inside a packaged app the file lives in app.asar.unpacked so adb can read it
+let SCRCPY_LOCAL = path.join(__dirname, "vendor", "scrcpy-server").replace(/app\.asar(?=[\\/])/, "app.asar.unpacked");
+export function setScrcpyPath(p) { SCRCPY_LOCAL = p; }
+const SCRCPY_REMOTE = "/data/local/tmp/remote-mirror-scrcpy.jar";
+
+// ---------- adb helpers ----------
+
+function adb(args, { timeout = 20000 } = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(ADB, args, { timeout, windowsHide: true }, (err, stdout, stderr) => {
+      if (err) {
+        if (err.code === "ENOENT") {
+          reject(new Error(`Can't find "${ADB}". Install Android platform-tools and make sure adb is on your PATH (or set ADB=/path/to/adb).`));
+        } else {
+          reject(new Error((stderr || stdout || err.message).trim()));
+        }
+        return;
+      }
+      resolve(stdout.trim());
+    });
+  });
+}
+
+async function listDevices() {
+  const out = await adb(["devices", "-l"]);
+  return out
+    .split("\n")
+    .slice(1)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [serial, state, ...rest] = line.split(/\s+/);
+      const model = (rest.find((r) => r.startsWith("model:")) || "").slice(6);
+      return { serial, state, model: model.replace(/_/g, " ") };
+    });
+}
+
+const HOST_PORT_RE = /^[A-Za-z0-9.\-:\[\]%_]+:\d{1,5}$/;
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Reads exact byte counts from a TCP socket.
+class SocketReader {
+  constructor(socket) {
+    this.socket = socket;
+    this.chunks = [];
+    this.length = 0;
+    this.waiter = null;
+    this.ended = false;
+    socket.on("data", (buf) => {
+      this.chunks.push(buf);
+      this.length += buf.length;
+      this.#wake();
+    });
+    const end = () => {
+      this.ended = true;
+      this.#wake();
+    };
+    socket.on("end", end);
+    socket.on("close", end);
+    socket.on("error", end);
+  }
+  #wake() {
+    const w = this.waiter;
+    this.waiter = null;
+    if (w) w();
+  }
+  async read(n) {
+    while (this.length < n) {
+      if (this.ended) throw new Error("Connection to device closed");
+      await new Promise((r) => (this.waiter = r));
+    }
+    const all = this.chunks.length === 1 ? this.chunks[0] : Buffer.concat(this.chunks);
+    const out = all.subarray(0, n);
+    const rest = all.subarray(n);
+    this.chunks = rest.length ? [rest] : [];
+    this.length = rest.length;
+    return out;
+  }
+}
+
+function connectTcp(port) {
+  return new Promise((resolve, reject) => {
+    const s = net.connect(port, "127.0.0.1");
+    s.once("connect", () => resolve(s));
+    s.once("error", reject);
+  });
+}
+
+// Ask the device which screens (displays) Android knows about
+async function listDisplays(serial) {
+  await adb(["-s", serial, "push", SCRCPY_LOCAL, SCRCPY_REMOTE], { timeout: 60000 });
+  const out = await adb([
+    "-s", serial, "shell",
+    `CLASSPATH=${SCRCPY_REMOTE}`, "app_process", "/", "com.genymobile.scrcpy.Server",
+    SCRCPY_VERSION, "list_displays=true", "log_level=info",
+  ], { timeout: 30000 });
+  const displays = [];
+  for (const m of out.matchAll(/--display-id=(\d+)\s+\((\d+)x(\d+)\)/g)) {
+    displays.push({ id: Number(m[1]), width: Number(m[2]), height: Number(m[3]) });
+  }
+  if (!displays.length) displays.push({ id: 0, width: 0, height: 0 });
+  return displays;
+}
+
+// ---------- one mirroring session per screen ----------
+
+class Session {
+  constructor(ws, serial, displayId = 0) {
+    this.ws = ws;
+    this.serial = serial;
+    this.displayId = displayId;
+    this.closed = false;
+    this.proc = null;
+    this.forwardPort = null;
+    this.video = null;
+    this.control = null;
+  }
+
+  log(msg) {
+    console.log(`[${this.serial} display ${this.displayId}] ${msg}`);
+  }
+
+  sendJson(obj) {
+    if (this.ws.readyState === 1) this.ws.send(JSON.stringify(obj));
+  }
+
+  async start() {
+    const s = this.serial;
+    this.sendJson({ type: "status", text: "Copying mirroring helper to the device…" });
+    await adb(["-s", s, "push", SCRCPY_LOCAL, SCRCPY_REMOTE], { timeout: 60000 });
+
+    const scid = Math.floor(Math.random() * 0x7fffffff).toString(16).padStart(8, "0");
+    this.forwardPort = await freePort();
+    await adb(["-s", s, "forward", `tcp:${this.forwardPort}`, `localabstract:scrcpy_${scid}`]);
+
+    this.sendJson({ type: "status", text: "Starting screen capture…" });
+    const serverArgs = [
+      `scid=${scid}`,
+      "log_level=info",
+      "tunnel_forward=true",
+      "audio=false",
+      "control=true",
+      `display_id=${this.displayId}`,
+      "video_codec=h264",
+      `max_size=${MAX_SIZE}`,
+      `video_bit_rate=${BIT_RATE}`,
+      `max_fps=${MAX_FPS}`,
+      "clipboard_autosync=false",
+      "cleanup=true",
+    ];
+    this.proc = spawn(ADB, [
+      "-s", s, "shell",
+      `CLASSPATH=${SCRCPY_REMOTE}`, "app_process", "/", "com.genymobile.scrcpy.Server",
+      SCRCPY_VERSION, ...serverArgs,
+    ], { windowsHide: true });
+    this.proc.stdout.on("data", (d) => process.stdout.write(`[device] ${d}`));
+    this.proc.stderr.on("data", (d) => process.stderr.write(`[device] ${d}`));
+    this.proc.on("exit", (code) => {
+      if (!this.closed) {
+        this.sendJson({ type: "error", text: `Screen capture stopped on the device (exit code ${code}). Check the server window for details.` });
+        this.close();
+      }
+    });
+
+    // The adb forward accepts connections even before the device side is
+    // listening, so retry until the device sends its "dummy byte".
+    let reader;
+    for (let attempt = 0; ; attempt++) {
+      if (this.closed) return;
+      try {
+        const sock = await connectTcp(this.forwardPort);
+        const r = new SocketReader(sock);
+        await r.read(1); // dummy byte
+        this.video = sock;
+        reader = r;
+        break;
+      } catch {
+        if (attempt > 50) throw new Error("The device didn't start screen capture in time.");
+        await sleep(100);
+      }
+    }
+
+    this.control = await connectTcp(this.forwardPort);
+    this.control.on("data", () => {}); // device->computer messages (clipboard) are ignored
+    this.control.on("error", () => {});
+
+    const nameBuf = await reader.read(64);
+    const deviceName = nameBuf.toString("utf8").replace(/\0.*$/s, "");
+    const meta = await reader.read(12);
+    const codecId = meta.readUInt32BE(0);
+    if (codecId !== 0x68323634) throw new Error("Unexpected video codec from device");
+    this.sendJson({ type: "ready", deviceName, width: meta.readUInt32BE(4), height: meta.readUInt32BE(8) });
+    this.log(`mirroring "${deviceName}"`);
+
+    // Video packets: 12-byte header (flags+pts u64, size u32) then data.
+    // Forwarded to the browser as: [flags u8][pts as 8 bytes][data]
+    while (!this.closed) {
+      const header = await reader.read(12);
+      const ptsAndFlags = header.readBigUInt64BE(0);
+      const size = header.readUInt32BE(8);
+      const data = await reader.read(size);
+      const isConfig = (ptsAndFlags >> 63n) & 1n;
+      const isKey = (ptsAndFlags >> 62n) & 1n;
+      const pts = ptsAndFlags & ((1n << 62n) - 1n);
+      const out = Buffer.allocUnsafe(9 + size);
+      out[0] = Number(isConfig) | (Number(isKey) << 1);
+      out.writeBigUInt64BE(pts, 1);
+      data.copy(out, 9);
+      if (this.ws.readyState === 1 && this.ws.bufferedAmount < 8 * 1024 * 1024) {
+        this.ws.send(out);
+      } else if (isConfig) {
+        this.ws.send(out); // never drop config packets
+      }
+    }
+  }
+
+  // Browser input (JSON) -> scrcpy control message (binary)
+  handleInput(msg) {
+    if (!this.control || this.control.destroyed) return;
+    let buf;
+    switch (msg.type) {
+      case "touch": {
+        // [type=2][action u8][pointerId i64][x i32][y i32][w u16][h u16][pressure u16][actionButton i32][buttons i32]
+        const action = { down: 0, up: 1, move: 2 }[msg.action];
+        if (action === undefined) return;
+        buf = Buffer.alloc(32);
+        buf[0] = 2;
+        buf[1] = action;
+        buf.writeBigInt64BE(BigInt(clampInt(msg.pointerId, -2, 1000, -2)), 2);
+        buf.writeInt32BE(clampInt(msg.x, 0, 65535, 0), 10);
+        buf.writeInt32BE(clampInt(msg.y, 0, 65535, 0), 14);
+        buf.writeUInt16BE(clampInt(msg.w, 1, 65535, 1), 18);
+        buf.writeUInt16BE(clampInt(msg.h, 1, 65535, 1), 20);
+        buf.writeUInt16BE(action === 1 ? 0 : 0xffff, 22);
+        buf.writeInt32BE(0, 24);
+        buf.writeInt32BE(0, 28);
+        break;
+      }
+      case "scroll": {
+        // [type=3][x i32][y i32][w u16][h u16][hscroll i16][vscroll i16][buttons i32]
+        buf = Buffer.alloc(21);
+        buf[0] = 3;
+        buf.writeInt32BE(clampInt(msg.x, 0, 65535, 0), 1);
+        buf.writeInt32BE(clampInt(msg.y, 0, 65535, 0), 5);
+        buf.writeUInt16BE(clampInt(msg.w, 1, 65535, 1), 9);
+        buf.writeUInt16BE(clampInt(msg.h, 1, 65535, 1), 11);
+        buf.writeInt16BE(toI16Fixed((Number(msg.hscroll) || 0) / 16), 13);
+        buf.writeInt16BE(toI16Fixed((Number(msg.vscroll) || 0) / 16), 15);
+        buf.writeInt32BE(0, 17);
+        break;
+      }
+      case "key": {
+        // [type=0][action u8][keycode i32][repeat i32][metastate i32], sent as down then up
+        const keycode = clampInt(msg.keycode, 0, 400, -1);
+        if (keycode < 0) return;
+        const make = (action) => {
+          const b = Buffer.alloc(14);
+          b[0] = 0;
+          b[1] = action;
+          b.writeInt32BE(keycode, 2);
+          b.writeInt32BE(0, 6);
+          b.writeInt32BE(clampInt(msg.meta, 0, 0x7fffffff, 0), 10);
+          return b;
+        };
+        buf = Buffer.concat([make(0), make(1)]);
+        break;
+      }
+      case "text": {
+        // [type=1][length u32][utf8 text]
+        const text = Buffer.from(String(msg.text || "").slice(0, 300), "utf8");
+        if (!text.length) return;
+        buf = Buffer.alloc(5 + text.length);
+        buf[0] = 1;
+        buf.writeUInt32BE(text.length, 1);
+        text.copy(buf, 5);
+        break;
+      }
+      case "wake": {
+        // BACK_OR_SCREEN_ON: turns the screen on (or presses back if already on)
+        buf = Buffer.from([4, 0, 4, 1]);
+        break;
+      }
+      case "reset": {
+        // RESET_VIDEO: ask the device for a fresh key frame (after a decode error)
+        buf = Buffer.from([17]);
+        break;
+      }
+      default:
+        return;
+    }
+    this.control.write(buf);
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    try { this.video?.destroy(); } catch {}
+    try { this.control?.destroy(); } catch {}
+    try { this.proc?.kill(); } catch {}
+    if (this.forwardPort) {
+      adb(["-s", this.serial, "forward", "--remove", `tcp:${this.forwardPort}`]).catch(() => {});
+    }
+    if (this.ws.readyState === 1) this.ws.close();
+    this.log("session closed");
+  }
+}
+
+function clampInt(v, min, max, fallback) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function toI16Fixed(f) {
+  const v = Math.round(Math.max(-1, Math.min(1, f)) * 0x8000);
+  return Math.max(-0x8000, Math.min(0x7fff, v));
+}
+
+// ---------- HTTP: page + small JSON API ----------
+
+const STATIC = {
+  "/": ["index.html", "text/html; charset=utf-8"],
+  "/app.js": ["app.js", "text/javascript; charset=utf-8"],
+  "/style.css": ["style.css", "text/css; charset=utf-8"],
+};
+
+async function readBody(req) {
+  let data = "";
+  for await (const chunk of req) {
+    data += chunk;
+    if (data.length > 10000) throw new Error("Request too large");
+  }
+  return data ? JSON.parse(data) : {};
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(obj));
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  try {
+    if (req.method === "GET" && STATIC[url.pathname]) {
+      const [file, type] = STATIC[url.pathname];
+      res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
+      res.end(await readFile(path.join(__dirname, "public", file)));
+      return;
+    }
+    if (url.pathname === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/info") {
+      return sendJson(res, 200, { version: APP_VERSION });
+    }
+    if (req.method === "GET" && url.pathname === "/api/devices") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      sendJson(res, 200, { devices: await listDevices() });
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/displays") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const serial = url.searchParams.get("serial") || "";
+      const devices = await listDevices();
+      if (!devices.some((d) => d.serial === serial && d.state === "device")) {
+        return sendJson(res, 400, { error: "That device isn't connected." });
+      }
+      return sendJson(res, 200, { displays: await listDisplays(serial) });
+    }
+    if (req.method === "POST" && url.pathname === "/api/pair") {
+      // Only accept requests from this page (blocks other websites posting here)
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const { address, code } = await readBody(req);
+      if (!HOST_PORT_RE.test(String(address)) || !/^\d{6}$/.test(String(code))) {
+        return sendJson(res, 400, { error: "Enter the IP:port and the 6-digit code shown on the device." });
+      }
+      const out = await adb(["pair", address, code], { timeout: 30000 });
+      return sendJson(res, 200, { output: out });
+    }
+    if (req.method === "POST" && url.pathname === "/api/connect") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const { address } = await readBody(req);
+      if (!HOST_PORT_RE.test(String(address))) {
+        return sendJson(res, 400, { error: "Enter the IP address and port shown under Wireless debugging, like 192.168.1.50:37123." });
+      }
+      const out = await adb(["connect", address], { timeout: 20000 });
+      if (/cannot|failed|refused|unable/i.test(out)) return sendJson(res, 400, { error: out });
+      return sendJson(res, 200, { output: out });
+    }
+    res.writeHead(404);
+    res.end("Not found");
+  } catch (e) {
+    sendJson(res, 500, { error: e.message });
+  }
+});
+
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function sameOrigin(req) {
+  // Guard against DNS-rebinding: when listening only on this computer,
+  // the page must be opened as localhost / 127.0.0.1.
+  if (HOST === "127.0.0.1" || HOST === "localhost") {
+    const hostName = String(req.headers.host || "").replace(/:\d+$/, "");
+    if (!LOOPBACK_HOSTS.has(hostName)) return false;
+  }
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 64 * 1024 });
+// Errors from the HTTP server (like "port already in use") are handled in
+// startServer(); without this listener ws would re-throw them and crash.
+wss.on("error", () => {});
+const activeBySerial = new Map();
+
+wss.on("connection", async (ws, req) => {
+  if (!sameOrigin(req)) {
+    ws.close(1008, "Forbidden");
+    return;
+  }
+  const url = new URL(req.url, "http://localhost");
+  const serial = url.searchParams.get("serial") || "";
+  const displayId = Math.max(0, Math.min(1000, parseInt(url.searchParams.get("display") || "0", 10) || 0));
+  const key = `${serial}#${displayId}`;
+  let session;
+  try {
+    const devices = await listDevices();
+    const dev = devices.find((d) => d.serial === serial);
+    if (!dev) throw new Error("That device isn't connected anymore. Reconnect it and try again.");
+    if (dev.state === "unauthorized") throw new Error("The device hasn't allowed this computer yet. Check the device screen for an \"Allow debugging\" prompt.");
+    if (dev.state !== "device") throw new Error(`Device is ${dev.state}.`);
+
+    // One viewer per screen: a new window takes over from an old one.
+    activeBySerial.get(key)?.close();
+    session = new Session(ws, serial, displayId);
+    activeBySerial.set(key, session);
+
+    ws.on("message", (data, isBinary) => {
+      if (isBinary) return;
+      try {
+        session.handleInput(JSON.parse(data.toString()));
+      } catch {}
+    });
+    ws.on("close", () => {
+      session.close();
+      if (activeBySerial.get(key) === session) activeBySerial.delete(key);
+    });
+    await session.start();
+  } catch (e) {
+    if (!session?.closed) {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: "error", text: e.message }));
+      session ? session.close() : ws.close();
+    }
+  }
+});
+
+export function startServer({ port = PORT, host = HOST } = {}) {
+  PORT = port;
+  HOST = host;
+  return new Promise((resolve, reject) => {
+    const onError = (e) => reject(e);
+    server.once("error", onError);
+    server.listen(port, host, () => {
+      server.off("error", onError);
+      resolve(server.address().port);
+    });
+  });
+}
+
+export function stopAllSessions() {
+  for (const s of activeBySerial.values()) s.close();
+}
+
+export { adb };
+
+// Run directly with `node server.js`
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startServer().then(async () => {
+    console.log(`\nAVA Cinema Remote Programming is running: open http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT} in your browser.\n`);
+    try {
+      await adb(["version"]);
+    } catch (e) {
+      console.error(`WARNING: ${e.message}\n`);
+    }
+  });
+}

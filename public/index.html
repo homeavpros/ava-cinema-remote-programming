@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AVA Cinema Remote Programming</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></symbol>
+      <symbol id="i-recents" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></symbol>
+      <symbol id="i-voldown" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 12h5"/></symbol>
+      <symbol id="i-volup" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 12h5M18.5 9.5v5"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.1a8 8 0 1 0 11.4 0"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+      <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></symbol>
+      <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="5"/><rect x="9.5" y="5" width="5" height="5" rx="1.2"/><circle cx="12" cy="15" r="2"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- ===== Devices / setup ===== -->
+  <section id="setup" class="page">
+    <div class="setupInner">
+      <div class="hero">
+        <div class="appIcon"><svg><use href="#i-remote"/></svg></div>
+        <h1>AVA Cinema Remote Programming</h1>
+        <p>See and control your remote’s screens from this computer.</p>
+      </div>
+
+      <div class="sectionHead">
+        <h2>Devices</h2>
+        <button id="refreshBtn" class="iconBtn" title="Refresh" aria-label="Refresh devices"><svg><use href="#i-refresh"/></svg></button>
+      </div>
+      <ul id="deviceList" class="deviceList"></ul>
+
+      <div class="sectionHead"><h2>Add a remote</h2></div>
+      <div class="card steps">
+        <div class="step">
+          <span class="stepNum">1</span>
+          <div class="stepBody">
+            <h3>Turn on Wireless debugging</h3>
+            <p>On the remote: Settings → Developer options → Wireless debugging.</p>
+          </div>
+        </div>
+
+        <div class="step">
+          <span class="stepNum">2</span>
+          <div class="stepBody">
+            <h3>Pair <span class="muted">· first time only</span></h3>
+            <p>Tap “Pair device with pairing code” on the remote, then enter what it shows.</p>
+            <form id="pairForm" class="stack">
+              <label class="field">
+                <span>IP address &amp; port</span>
+                <input id="pairAddr" placeholder="192.168.1.50:41234" autocomplete="off" spellcheck="false" required>
+              </label>
+              <div class="field">
+                <span>Pairing code</span>
+                <div class="codeBoxes" id="codeBoxes" role="group" aria-label="6-digit pairing code"></div>
+              </div>
+              <button type="submit" class="btn secondary">Pair</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="step">
+          <span class="stepNum">3</span>
+          <div class="stepBody">
+            <h3>Connect</h3>
+            <p>Use the IP address &amp; port on the main Wireless debugging screen.</p>
+            <form id="connectForm" class="inline">
+              <input id="connectAddr" placeholder="192.168.1.50:37123" autocomplete="off" spellcheck="false" required aria-label="IP address and port">
+              <button type="submit" class="btn primary"><svg><use href="#i-link"/></svg>Connect</button>
+            </form>
+          </div>
+        </div>
+        <p id="setupMsg" class="msg" role="status"></p>
+      </div>
+
+      <p class="footnote"><span id="appVersion"></span>Not affiliated with or endorsed by AVA.</p>
+    </div>
+  </section>
+
+  <!-- ===== Live view ===== -->
+  <section id="mirror" class="page" hidden>
+    <header class="topBar">
+      <button id="disconnectBtn" class="ghostBtn"><svg><use href="#i-back"/></svg>Devices</button>
+      <div class="topTitle">
+        <span id="deviceName"></span>
+        <span id="liveChip" class="chip"><span class="dot"></span><span id="liveText">Connecting</span></span>
+      </div>
+      <span class="topSpacer"></span>
+    </header>
+
+    <div id="stage">
+      <div id="screens"></div>
+    </div>
+
+    <nav class="controlBar" aria-label="Remote buttons">
+      <button data-key="4"><svg><use href="#i-back"/></svg><span>Back</span></button>
+      <button data-key="3"><svg><use href="#i-home"/></svg><span>Home</span></button>
+      <button data-key="187"><svg><use href="#i-recents"/></svg><span>Recents</span></button>
+      <span class="sep"></span>
+      <button data-key="25"><svg><use href="#i-voldown"/></svg><span>Vol −</span></button>
+      <button data-key="24"><svg><use href="#i-volup"/></svg><span>Vol +</span></button>
+      <span class="sep"></span>
+      <button data-wake><svg><use href="#i-power"/></svg><span>Wake</span></button>
+    </nav>
+  </section>
+
+  <script src="/app.js"></script>
+</body>
+</html>

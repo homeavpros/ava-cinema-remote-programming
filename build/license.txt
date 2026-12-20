@@ -1,0 +1,17 @@
+AVA Cinema Remote Programming
+
+AVA Cinema Remote Programming lets you see and control an Android device (such as an AVA Cinema Remote) from this computer over your local Wi-Fi network.
+
+What it does on your device:
+- While mirroring, it copies the open-source scrcpy server (Apache License 2.0, by Genymobile, https://github.com/Genymobile/scrcpy) to the Android device and removes it when mirroring stops.
+- It uses Android's Wireless debugging feature, which you turn on yourself on the device.
+
+Google's Android platform tools (adb):
+- If adb isn't already installed, AVA Cinema Remote Programming downloads Google's Android SDK Platform-Tools from dl.google.com on first launch. Your use of those tools is subject to Google's Android SDK terms: https://developer.android.com/studio/terms
+
+Privacy and security:
+- The mirror page is only available on this computer (127.0.0.1). Nothing is sent to the internet except the one-time download of adb.
+
+This app is not affiliated with, endorsed by, or supported by AVA Inc. "AVA" and "Cinema Remote" are names of their respective owner and are used only to describe the device this app works with.
+
+This software is provided "as is", without warranty of any kind.
