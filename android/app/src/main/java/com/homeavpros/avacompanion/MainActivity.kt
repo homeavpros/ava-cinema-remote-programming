@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private lateinit var accessMenuButton: Button
     private lateinit var shareAccessHint: TextView
     private lateinit var keyboardMenuButton: Button
+    private lateinit var updatesMenuButton: Button
 
     private fun column() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -155,15 +156,6 @@ class MainActivity : Activity() {
         cardRelay.addView(relayStatus)
         column.addView(cardRelay)
 
-        // Updates
-        val card4 = card()
-        card4.addView(label("Updates", 16f, cText, bold = true))
-        updateStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
-        card4.addView(updateStatus)
-        updateButton = button("Check for updates", primary = false) { onUpdateButton() }
-        card4.addView(updateButton)
-        column.addView(card4)
-
         // Screens (helps when the keypad doesn't show on the computer)
         val card5 = card()
         card5.addView(label("Screens", 16f, cText, bold = true))
@@ -197,8 +189,20 @@ class MainActivity : Activity() {
         }
         opts.addView(keyboardMenuButton)
         opts.addView(menuButton("Use a different relay") { showPage("relay") })
+        updatesMenuButton = menuButton("Check for updates") { showPage("updates"); onUpdateButton() }
+        opts.addView(updatesMenuButton)
         opts.addView(menuButton("Add this remote to a computer") { showPage("add"); makeAddCode() })
         pages["options"] = scroll(opts)
+
+        // ---------- Updates page ----------
+        val upd = subPage("Updates", "options")
+        val card4 = card()
+        updateStatus = label("", 15f, cText).apply { setPadding(0, 0, 0, dp(12)) }
+        card4.addView(updateStatus)
+        updateButton = button("Check for updates", primary = false) { onUpdateButton() }
+        card4.addView(updateButton)
+        upd.addView(card4)
+        pages["updates"] = scroll(upd)
 
         // ---------- Allow control page ----------
         val acc = subPage("Allow control (once)", "options")
@@ -444,6 +448,9 @@ class MainActivity : Activity() {
             else -> "Check for updates"
         }
         updateButton.isEnabled = Updater.state != Updater.State.DOWNLOADING && Updater.state != Updater.State.INSTALLING
+        updatesMenuButton.text = if (Updater.state == Updater.State.AVAILABLE)
+            "Check for updates   ·   Update available" else "Check for updates   ·   Version ${Updater.installedName(this)}"
+        updatesMenuButton.setTextColor(if (Updater.state == Updater.State.AVAILABLE) accent else cText)
     }
 
     private fun toggleSharing() {
