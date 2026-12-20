@@ -156,6 +156,60 @@ $("pairForm").onsubmit = (e) => {
   });
 };
 
+// ---------- away from home (your own relay) ----------
+
+function renderRelay(r) {
+  const text = $("relayText"), steps = $("relaySteps"), list = $("relayRemotes");
+  if (document.activeElement !== $("relayInput")) $("relayInput").value = r.url ? r.url.replace(/^https:\/\//, "") : "";
+  list.innerHTML = "";
+  if (!r.url) {
+    text.textContent = "Reach the companion app from anywhere through your own free relay on Cloudflare.";
+    steps.hidden = false;
+    return;
+  }
+  steps.hidden = true;
+  text.innerHTML = "";
+  const dot = document.createElement("span");
+  dot.className = "dot " + (r.reachable ? "green" : "red");
+  text.append(dot, document.createTextNode(r.reachable
+    ? "  Relay is set up. Remotes you’ve opened here at home appear under Devices from anywhere while sharing."
+    : "  Can’t reach the relay right now. Check the address or your internet connection."));
+  for (const rem of r.remotes || []) {
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="dot"></span><span class="addr"></span><span class="state"></span>';
+    li.querySelector(".dot").classList.add(rem.online ? "green" : "red");
+    li.querySelector(".addr").textContent = rem.name;
+    li.querySelector(".state").textContent = rem.where;
+    list.append(li);
+  }
+  if (!(r.remotes || []).length) {
+    $("relayMsg").className = "msg";
+    $("relayMsg").textContent = "No remotes set up yet. At home, open the remote here once (with the companion app sharing).";
+  }
+}
+
+async function refreshRelay() {
+  try { renderRelay(await api("/api/relay")); } catch {}
+}
+
+$("relayForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $("relayMsg");
+  msg.className = "msg";
+  msg.textContent = "Checking the relay…";
+  try {
+    const r = await api("/api/relay", { url: $("relayInput").value });
+    msg.className = "msg ok";
+    msg.textContent = r.url ? "Saved. Now open your remote here once while at home." : "Relay removed.";
+    renderRelay(r);
+  } catch (err) {
+    msg.className = "msg error";
+    msg.textContent = err.message;
+  }
+};
+refreshRelay();
+setInterval(() => { if (!setupEl.hidden) refreshRelay(); }, 5000);
+
 setInterval(() => { if (!setupEl.hidden) refreshDevices(); }, 4000);
 refreshDevices();
 // ---------- "Update now" ----------

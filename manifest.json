@@ -1,12 +1,12 @@
 {
-  "version": "2.9.1",
+  "version": "2.10.0",
   "minShell": "2.2.0",
-  "notes": "Removed Tailscale",
+  "notes": "Away from home through your own free Cloudflare relay",
   "files": {
-    "server.js": "b609583debea92ac20a55e6e138b4c29f0548998c1a2a0ad8fb47546f5f8ab72",
-    "package.json": "b433b106bd345d2800c31b30ed44620597848beb85540f0da1360b571509475a",
-    "public/app.js": "310aa9d43f4174c1cbb1d20aeed1dbaffc246ec890308ea3777358cf142bb446",
-    "public/index.html": "94e923b9b5ed3d78708db0acc5eb9875b9b45e1b64b58be65fac38b74e56a6c0",
-    "public/style.css": "7511cc0d929afd8c288ebda062c2930c038d623ef0267195396b4e975a2dcd22"
+    "server.js": "b43a8763e0d245ed7ccab305409b83dcaac279b65102065b099d54687d2d34d7",
+    "package.json": "24ec08c6c3f2f9c4466e562799d5266eac0d5b9956f7ffeb77dd4429afae5f12",
+    "public/app.js": "f2989764e5cade23fbbb64906488286b0c0e2ee4ed96842908a5ff4d582bfdc8",
+    "public/index.html": "7153c57b7bbcffb95ceaa9e650103ce4b3a208321c3998e9b52623b396c93197",
+    "public/style.css": "5663d14285ebf9d28c56008e28680116fab1d183e38bbd640a60f568ce905fee"
   }
 }

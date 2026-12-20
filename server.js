@@ -15,6 +15,7 @@ import { mkdir, writeFile, rm, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import net from "node:net";
 import dgram from "node:dgram";
+import { Duplex } from "node:stream";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -403,8 +404,10 @@ function startCompanionDiscovery() {
       try {
         const m = JSON.parse(buf.toString());
         if (m.app !== "ava-companion" || !m.id) return;
+        const cid = String(m.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+        if (m.room) rememberRemote(cid, { name: String(m.name || "AVA Remote").slice(0, 80), room: String(m.room), displays: m.displays }).catch(() => {});
         companions.set(String(m.id), {
-          id: String(m.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64),
+          id: cid,
           name: String(m.name || "AVA Remote").slice(0, 80),
           host: rinfo.address,
           port: Number(m.port) || 47801,
@@ -425,25 +428,7 @@ function startCompanionDiscovery() {
 }
 startCompanionDiscovery();
 
-// --- Remotes saved by address (e.g. Tailscale name), for use away from home ---
-// The UDP "I'm here" signal only works on the same Wi-Fi, so these are checked
-// every few seconds by connecting and asking the companion who it is.
-
-function addressFile() {
-  const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
-  return path.join(dir, electron?.app ? "remote-addresses.json" : ".ava-remote-addresses.json");
-}
-function loadAddresses() {
-  try {
-    const list = JSON.parse(readFileSync(addressFile(), "utf8"));
-    return Array.isArray(list) ? list.filter((a) => typeof a === "string") : [];
-  } catch { return []; }
-}
-async function saveAddresses(list) {
-  await writeFile(addressFile(), JSON.stringify(list, null, 2));
-}
-const ADDRESS_RE = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](:\d{1,5})?$/;
-const addressStatus = new Map(); // address -> { online, name, error, at }
+// --- Connecting to a companion and asking who it is ---
 
 function splitAddress(address) {
   const m = address.match(/^\[?(.+?)\]?(?::(\d+))?$/);
@@ -452,8 +437,126 @@ function splitAddress(address) {
 
 // Open a TCP connection to a companion
 function connectCompanion(target) {
+  if (target.relayRoom) return relayStream(target.relayRoom);
   return net.connect(target.port || 47801, target.host);
 }
+
+// ---------- Relay (away from home) ----------
+// The companion keeps a connection open to the user's own relay (Cloudflare
+// Worker, see relay/). For each stream we open a "viewer" WebSocket; the relay
+// asks the companion to open the matching side and passes bytes through.
+// This returns something that behaves like a TCP socket for the rest of the code.
+
+function relaySettingsFile() { return tsFile("relay.json"); }
+function knownRemotesFile() { return tsFile("known-remotes.json"); }
+function tsFile(name) {
+  const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
+  return path.join(dir, electron?.app ? name : ".ava-" + name);
+}
+function relayUrl() {
+  try { return JSON.parse(readFileSync(relaySettingsFile(), "utf8")).url || ""; } catch { return ""; }
+}
+function knownRemotes() {
+  try { const v = JSON.parse(readFileSync(knownRemotesFile(), "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; }
+}
+async function rememberRemote(id, info) {
+  if (!id || !/^[a-f0-9]{32}$/.test(info.room || "")) return;
+  const all = knownRemotes();
+  const prev = all[id] || {};
+  if (prev.room === info.room && prev.name === info.name && JSON.stringify(prev.displays) === JSON.stringify(info.displays)) return;
+  all[id] = { name: info.name, room: info.room, displays: info.displays || prev.displays || [{ id: 0, width: 0, height: 0 }] };
+  await writeFile(knownRemotesFile(), JSON.stringify(all, null, 2));
+}
+
+function relayStream(room) {
+  const base = relayUrl().replace(/^http/, "ws").replace(/\/+$/, "");
+  const conn = randomToken(20);
+  const d = new Duplex({
+    read() {},
+    write(chunk, enc, cb) {
+      if (ws.readyState === 1) { ws.send(chunk); cb(); }
+      else if (ws.readyState === 0) pending.push([chunk, cb]);
+      else cb(new Error("Relay connection closed"));
+    },
+    final(cb) { try { ws.close(); } catch {} cb(); },
+    destroy(err, cb) { try { ws.close(); } catch {} clearTimeout(d._t); cb(err); },
+  });
+  const pending = [];
+  d.setNoDelay = () => d;
+  d.setTimeout = (ms, fn) => { clearTimeout(d._t); if (ms && fn) d._t = setTimeout(fn, ms); return d; };
+  let ws;
+  try {
+    if (!base) throw new Error("No relay address set.");
+    ws = new WebSocket(`${base}/ws?room=${room}&role=viewer&conn=${conn}`);
+  } catch (e) {
+    process.nextTick(() => d.destroy(e));
+    return d;
+  }
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    for (const [c, cb] of pending) { ws.send(c); cb(); }
+    pending.length = 0;
+    d.emit("connect");
+  };
+  ws.onmessage = (e) => { if (typeof e.data !== "string") d.push(Buffer.from(e.data)); };
+  ws.onclose = (e) => {
+    if (e.code === 4404 || e.code === 4408) d.destroy(new Error("The remote isn't connected to the relay. Make sure the companion app is sharing."));
+    else { d.push(null); d.destroy(); }
+  };
+  ws.onerror = () => d.destroy(new Error("Couldn't reach the relay."));
+  return d;
+}
+
+function randomToken(n) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  let s = "";
+  for (let i = 0; i < n; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+
+let relayCheckCache = { url: "", at: 0, ok: false };
+async function checkRelayCached(url) {
+  if (relayCheckCache.url === url && Date.now() - relayCheckCache.at < 30000) return relayCheckCache.ok;
+  const ok = await checkRelay(url);
+  relayCheckCache = { url, at: Date.now(), ok };
+  return ok;
+}
+
+async function checkRelay(url) {
+  try {
+    const r = await doFetch(url.replace(/\/+$/, "") + "/?t=" + Date.now());
+    return r.ok && /AVA remote relay/.test(await r.text());
+  } catch { return false; }
+}
+
+// Every few seconds, look for remembered remotes through the relay (when not on this Wi-Fi)
+let relayProbing = false;
+async function probeRelayRemotes() {
+  if (relayProbing || !relayUrl()) return;
+  relayProbing = true;
+  try {
+    for (const [id, r] of Object.entries(knownRemotes())) {
+      const local = companions.get(id);
+      if (local && !local.relayRoom && Date.now() - local.seen < 8000) continue; // here on the Wi-Fi
+      const info = await probeCompanion({ relayRoom: r.room });
+      if (!info) { if (companions.get(id)?.relayRoom) companions.get(id).relayOnline = false; continue; }
+      companions.set(id, {
+        id,
+        name: String(info.name || r.name || "AVA Remote").slice(0, 80),
+        relayRoom: r.room,
+        viaAddress: "relay",
+        displays: Array.isArray(info.displays) && info.displays.length
+          ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
+          : r.displays,
+        seen: Date.now(),
+      });
+    }
+  } finally {
+    relayProbing = false;
+  }
+}
+setInterval(probeRelayRemotes, 8000);
+setTimeout(probeRelayRemotes, 2000);
 
 // Connect, read "hello", ask for "info", then hang up
 function probeCompanion(address) {
@@ -497,54 +600,20 @@ function probeCompanion(address) {
   });
 }
 
-let probing = false;
-async function probeSavedAddresses() {
-  if (probing) return;
-  probing = true;
-  try {
-    for (const address of loadAddresses()) {
-      const info = await probeCompanion(address);
-      if (!info) {
-        addressStatus.set(address, { online: false, at: Date.now() });
-        continue;
-      }
-      const { host, port } = splitAddress(address);
-      const id = String(info.id || "addr-" + address).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
-      addressStatus.set(address, { online: true, name: info.name, at: Date.now() });
-      // Don't replace a remote that's also visible on the local Wi-Fi
-      const local = companions.get(id);
-      if (local && !local.viaAddress && Date.now() - local.seen < 8000) continue;
-      companions.set(id, {
-        id,
-        name: String(info.name || "AVA Remote").slice(0, 80),
-        host,
-        port,
-        viaAddress: address,
-        displays: Array.isArray(info.displays) && info.displays.length
-          ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
-          : [{ id: 0, width: 0, height: 0 }],
-        seen: Date.now(),
-      });
-    }
-  } finally {
-    probing = false;
-  }
-}
-setInterval(probeSavedAddresses, 5000);
-setTimeout(probeSavedAddresses, 500);
+
 
 // Tailscale was removed in 2.9.1: clean up anything an earlier version downloaded or saved
 setTimeout(async () => {
   if (!electron?.app) return;
   const dir = electron.app.getPath("userData");
-  for (const name of ["components", "tailscale", "tailscale-settings.json"]) {
+  for (const name of ["components", "tailscale", "tailscale-settings.json", "remote-addresses.json"]) {
     try { await rm(path.join(dir, name), { recursive: true, force: true }); } catch {}
   }
 }, 3000);
 
 function liveCompanions() {
   const now = Date.now();
-  return [...companions.values()].filter((c) => now - c.seen < (c.viaAddress ? 15000 : 8000));
+  return [...companions.values()].filter((c) => now - c.seen < (c.relayRoom ? 20000 : c.viaAddress ? 15000 : 8000));
 }
 
 // Tokens the companion gave us after the PIN was entered once
@@ -640,6 +709,9 @@ class CompanionSession {
       if (msg.token) saveToken(this.companion.id, msg.token).catch(() => {});
       this.sendJson({ type: "ready", deviceName: msg.name || this.companion.name, width: msg.width, height: msg.height });
       if (this.displayId === 0) this.wakeTimer = setInterval(() => this.sendToRemote({ type: "key", keycode: 224 }), 20000);
+      // At home: tell the companion where the relay is, so it works away from home too
+      const url = relayUrl();
+      if (this.displayId === 0 && url && !this.companion.relayRoom) this.sendToRemote({ type: "setRelay", url });
     }
   }
 
@@ -840,27 +912,31 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
-    if (url.pathname === "/api/remote-addresses") {
+    if (url.pathname === "/api/relay") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
-      let list = loadAddresses();
       if (req.method === "POST") {
-        const { add, remove } = await readBody(req);
-        if (add !== undefined) {
-          const a = String(add).trim().toLowerCase();
-          if (!ADDRESS_RE.test(a)) return sendJson(res, 400, { error: "Enter the remote's Tailscale name (like ava-remote) or address (like 100.101.102.103)." });
-          if (!list.includes(a)) list.push(a);
+        let { url: u } = await readBody(req);
+        u = String(u || "").trim().replace(/\/+$/, "");
+        if (u && !/^https?:\/\//i.test(u)) u = "https://" + u;
+        if (u) {
+          let parsed;
+          try { parsed = new URL(u); } catch { return sendJson(res, 400, { error: "That doesn't look like a web address." }); }
+          if (parsed.protocol !== "https:" && !["127.0.0.1", "localhost"].includes(parsed.hostname)) {
+            return sendJson(res, 400, { error: "The relay address must start with https://" });
+          }
+          if (!(await checkRelay(u))) return sendJson(res, 400, { error: "Couldn't reach a relay at that address. Check it and try again." });
+          relayCheckCache = { url: u, at: Date.now(), ok: true };
         }
-        if (remove !== undefined) {
-          list = list.filter((x) => x !== String(remove));
-          addressStatus.delete(String(remove));
-          for (const [id, c] of companions) if (c.viaAddress === String(remove)) companions.delete(id);
-        }
-        await saveAddresses(list);
-        probeSavedAddresses();
+        await writeFile(relaySettingsFile(), JSON.stringify({ url: u }, null, 2));
+        probeRelayRemotes();
       }
-      return sendJson(res, 200, {
-        addresses: list.map((a) => ({ address: a, ...(addressStatus.get(a) || { online: null }) })),
+      const u = relayUrl();
+      const remotes = Object.entries(knownRemotes()).map(([id, r]) => {
+        const c = companions.get(id);
+        const live = !!(c && Date.now() - c.seen < 20000);
+        return { name: r.name, where: live ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi") : "Not online" , online: live };
       });
+      return sendJson(res, 200, { url: u, reachable: u ? await checkRelayCached(u) : null, remotes });
     }
     if (req.method === "GET" && url.pathname === "/api/update") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
@@ -880,7 +956,7 @@ const server = createServer(async (req, res) => {
       let devices = await listDevices().catch(() => []);
       if (await autoConnect(devices)) devices = await listDevices().catch(() => []);
       for (const c of liveCompanions()) {
-        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.viaAddress || c.host, remote: !!c.viaAddress });
+        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.relayRoom ? "away from home (relay)" : c.viaAddress || c.host, remote: !!c.viaAddress });
       }
       sendJson(res, 200, { devices });
       return;

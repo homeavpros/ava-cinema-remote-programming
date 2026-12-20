@@ -167,6 +167,9 @@ details.alt summary:hover { color: var(--text); }
 .addressList .addr { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .addressList .state { color: var(--text-3); font-size: 12.5px; }
 .away .msg { margin: 10px 0 0; }
+.relaySteps { margin: 10px 0 0; padding-left: 20px; color: var(--text-2); font-size: 13.5px; display: grid; gap: 4px; }
+.relaySteps a { color: #aab2ff; }
+.relaySteps code, .away code { font-size: 12.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
 .footnote { text-align: center; color: var(--text-3); font-size: 12px; margin-top: 24px; }
 
 /* ---------- live view ---------- */

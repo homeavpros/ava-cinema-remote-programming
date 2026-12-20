@@ -36,6 +36,17 @@ The mirror page is also available at http://localhost:8000 while the app is open
 
 Limits: it shows the main screen only (Android doesn't let apps capture the keypad display), screen sharing needs a tap on the remote each time, and Windows may ask you to allow the app on private networks the first time.
 
+### Away from home (your own relay)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/homeavpros/ava-cinema-remote-programming/tree/main/relay)
+
+1. Click **Deploy to Cloudflare** above and sign in (a free account works). When it finishes, copy the address, like `ava-remote-relay.yourname.workers.dev`.
+2. Desktop app → Devices page → **Away from home**: paste the address and click **Save**.
+3. While at home, open the remote in the desktop app once (with the companion app sharing). The desktop gives the companion the relay address and remembers the remote.
+4. From then on, whenever the companion app is sharing, the remote appears under Devices from anywhere as "away from home (relay)".
+
+The relay (`relay/`, a Cloudflare Worker with a Durable Object) only passes bytes between the two apps. Pairing still uses the companion's PIN; 5 wrong PINs lock pairing for 5 minutes.
+
 GitHub Actions builds the APK on every change under `android/` (`.github/workflows/android.yml`).
 
 ## Automatic updates

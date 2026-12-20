@@ -1,7 +1,7 @@
 {
   "name": "ava-cinema-remote-programming",
   "productName": "AVA Cinema Remote Programming",
-  "version": "2.9.1",
+  "version": "2.10.0",
   "description": "See and control an AVA Cinema Remote's screens from your computer over Wi-Fi",
   "author": "Remote Mirror",
   "type": "module",
