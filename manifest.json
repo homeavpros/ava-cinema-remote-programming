@@ -1,12 +1,12 @@
 {
-  "version": "3.4.0",
+  "version": "3.5.0",
   "minShell": "2.2.0",
-  "notes": "Adding a remote with a code now needs its PIN",
+  "notes": "PIN popup when opening a remote",
   "files": {
-    "server.js": "0521f9cc206fee910e88a487c6add4a28c72af2645643bce72dfce7213c97767",
-    "package.json": "14cd5719e6f080590db742bf8c9f06ea9a26f09b75dc9fe3e68291f9076241f4",
-    "public/app.js": "23f17f90bffd092a9e824e4b46950bf07449662ab38d04b62730e755fe87bf09",
-    "public/index.html": "70ce757795ab9391ab88ee6fcbadbe31a7555842c2e43c71a5a98084d15ec6a5",
-    "public/style.css": "f1fb051e8591ad0eef05c1a1115a75d01cf29e25d27de62ddf5373610b37aa5e"
+    "server.js": "ceb758163f36a72b7a665bd72d4635659b96ac6177fe5a415e3e668cd584b09c",
+    "package.json": "363425ddc3ff6d876553c2a61dccd80c8a0d7043347a7168d07ac0f63034898d",
+    "public/app.js": "e7f6aa5705a8a630006a2e905098b331ddad9d39143fe1692ba85639b3eb9321",
+    "public/index.html": "4d6b3522c9ba0194e5b1d5cd8ab69c3988400b2ee27ec1b2f073c66835f06380",
+    "public/style.css": "62ba9dcf83ec9ab49fb271e07c216734f859690845ddc5f1b289bb1037ea5469"
   }
 }

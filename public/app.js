@@ -152,11 +152,10 @@ $("addCodeForm").onsubmit = async (e) => {
   msg.textContent = "Looking for the remote…";
   btn.disabled = true;
   try {
-    const { name } = await api("/api/relay/add", { code: $("addCodeInput").value, pin: $("addPinInput").value });
+    const { name } = await api("/api/relay/add", { code: $("addCodeInput").value });
     $("addCodeInput").value = "";
-    $("addPinInput").value = "";
     msg.className = "msg ok";
-    msg.textContent = `Added ${name}. It's under Online Remotes while it's sharing — click Open, no PIN needed.`;
+    msg.textContent = `Added ${name}. It's under Online Remotes while it's sharing. Click Open and enter its PIN.`;
     refreshDevices();
     refreshRelay();
   } catch (err) {
@@ -320,39 +319,18 @@ class ScreenView {
     updateLiveChip();
   }
 
-  // Companion app: ask for the 6-digit PIN shown on the remote (first time only)
+  // Companion app: ask for the 6-digit PIN shown on the remote (first time only), in a popup
   askPin(wrong) {
-    this.overlay.hidden = false;
-    this.overlay.classList.remove("error");
-    this.overlay.classList.add("pin");
-    this.overlay.innerHTML = "";
-    const title = document.createElement("div");
-    title.className = "pinTitle";
-    title.textContent = wrong ? "That PIN didn’t match. Try again." : "Enter the remote’s PIN (companion app → Options → Pairing PIN)";
-    const form = document.createElement("form");
-    form.className = "pinForm";
-    const input = document.createElement("input");
-    input.inputMode = "numeric";
-    input.maxLength = 7;
-    input.placeholder = "000 000";
-    input.autocomplete = "off";
-    input.setAttribute("aria-label", "PIN from the remote");
-    const btn = document.createElement("button");
-    btn.type = "submit";
-    btn.className = "btn primary";
-    btn.textContent = "Pair";
-    form.append(input, btn);
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      const pin = input.value.replace(/\D/g, "");
-      if (pin.length !== 6) { input.focus(); return; }
-      this.overlay.classList.remove("pin");
-      this.showOverlay("Pairing…");
-      this.send({ type: "pin", pin });
-    };
-    this.overlay.append(title, form);
+    this.showOverlay("Waiting for the PIN…");
+    const dlg = $("pinDialog"), input = $("pinDialogInput"), err = $("pinDialogError");
+    $("pinDialogName").textContent = $("deviceName").textContent || "this remote";
+    err.textContent = wrong ? "That PIN didn’t match. Try again." : "";
+    err.hidden = !wrong;
+    input.value = "";
+    $("pinDialogPair").disabled = false;
+    pinDialogView = this;
+    dlg.hidden = false;
     setTimeout(() => input.focus(), 50);
-    updateLiveChip();
   }
 
   get failed() {
@@ -372,11 +350,12 @@ class ScreenView {
         const msg = JSON.parse(e.data);
         if (msg.type === "status") this.showOverlay(msg.text);
         else if (msg.type === "ready") {
+          if (pinDialogView === this) closePinDialog();
           this.realWidth = msg.width || 0;
           this.realHeight = msg.height || 0;
           if (this === views[0]) $("deviceName").textContent = msg.deviceName || "";
           this.showOverlay("Waiting for video…");
-        } else if (msg.type === "error") this.showOverlay(msg.text, true);
+        } else if (msg.type === "error") { if (pinDialogView === this) closePinDialog(); this.showOverlay(msg.text, true); }
         else if (msg.type === "needpin") this.askPin(msg.wrong);
         else if (msg.type === "notice") {
           if (!this.overlay.hidden) {
@@ -679,4 +658,32 @@ document.querySelectorAll(".controlBar button").forEach((btn) => {
     else v.send({ type: "key", keycode: Number(btn.dataset.key) });
     (lastFocused || v).canvas.focus();
   });
+});
+
+// ----- PIN popup -----
+let pinDialogView = null;
+function closePinDialog() {
+  $("pinDialog").hidden = true;
+  pinDialogView = null;
+}
+$("pinDialogForm").onsubmit = (e) => {
+  e.preventDefault();
+  const pin = $("pinDialogInput").value.replace(/\D/g, "");
+  if (pin.length !== 6) {
+    $("pinDialogError").textContent = "The PIN has 6 digits.";
+    $("pinDialogError").hidden = false;
+    $("pinDialogInput").focus();
+    return;
+  }
+  const v = pinDialogView;
+  $("pinDialogPair").disabled = true;
+  $("pinDialogError").hidden = true;
+  if (v) { v.showOverlay("Pairing…"); v.send({ type: "pin", pin }); }
+};
+$("pinDialogCancel").onclick = () => {
+  closePinDialog();
+  $("disconnectBtn").click();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("pinDialog").hidden) $("pinDialogCancel").click();
 });

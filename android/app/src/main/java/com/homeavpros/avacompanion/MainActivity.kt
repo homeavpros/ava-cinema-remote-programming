@@ -66,7 +66,6 @@ class MainActivity : Activity() {
     private lateinit var accessMenuButton: Button
     private lateinit var shareAccessHint: TextView
     private lateinit var keyboardMenuButton: Button
-    private lateinit var pinMenuButton: Button
 
     private fun column() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -137,6 +136,18 @@ class MainActivity : Activity() {
         card2.addView(shareAccessHint)
         column.addView(card2)
 
+        // Pairing PIN
+        val card3 = card()
+        card3.addView(label("Pairing PIN", 16f, cText, bold = true))
+        card3.addView(label("Please provide this to your support agent when asked.", 14f, muted).apply { setPadding(0, dp(4), 0, dp(8)) })
+        pinText = label("", 34f, cText, bold = true).apply { letterSpacing = 0.2f; typeface = Typeface.MONOSPACE }
+        card3.addView(pinText)
+        card3.addView(button("Forget paired computers", primary = false) {
+            AppState.forgetComputers(this)
+            refresh()
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
+        column.addView(card3)
+
         // Away from home (status only; settings are in Options)
         val cardRelay = card()
         cardRelay.addView(label("Away from home", 16f, cText, bold = true))
@@ -176,8 +187,6 @@ class MainActivity : Activity() {
         val opts = subPage("Options", "main")
         accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
         opts.addView(accessMenuButton)
-        pinMenuButton = menuButton("Pairing PIN") { showPage("pin") }
-        opts.addView(pinMenuButton)
         keyboardMenuButton = menuButton("Hide keyboard while connected") {
             AppState.setHideKeyboardWhenConnected(this, !AppState.hideKeyboardWhenConnected(this))
             refresh()
@@ -186,19 +195,6 @@ class MainActivity : Activity() {
         opts.addView(menuButton("Use a different relay") { showPage("relay") })
         opts.addView(menuButton("Add this remote to a computer") { showPage("add"); makeAddCode() })
         pages["options"] = scroll(opts)
-
-        // ---------- Pairing PIN page ----------
-        val pinPage = subPage("Pairing PIN", "options")
-        val card3 = card()
-        card3.addView(label("Enter this on your computer the first time it connects, or with a code under “Add remote with code”.", 14f, muted).apply { setPadding(0, 0, 0, dp(8)) })
-        pinText = label("", 34f, cText, bold = true).apply { letterSpacing = 0.2f; typeface = Typeface.MONOSPACE }
-        card3.addView(pinText)
-        card3.addView(button("Forget paired computers", primary = false) {
-            AppState.forgetComputers(this)
-            refresh()
-        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
-        pinPage.addView(card3)
-        pages["pin"] = scroll(pinPage)
 
         // ---------- Allow control page ----------
         val acc = subPage("Allow control (once)", "options")
@@ -334,7 +330,7 @@ class MainActivity : Activity() {
         Thread {
             val result = try {
                 val code = RelayClient.makeAddCode(this)
-                "On the computer, under “Add remote with code”, type this code:\n\n$code\n\nand this remote's Pairing PIN:\n\n${AppState.pin(this).chunked(3).joinToString(" ")}\n\nThe code is valid for 15 minutes." +
+                "On the computer, under “Add remote with code”, type this code:\n\n$code\n\nThe code is valid for 15 minutes. Then click Open there and enter the Pairing PIN from this app's main page." +
                     (if (!AppState.sharing) "\n\nThis remote must be sharing: tap Start on the main page." else "")
             } catch (e: Exception) {
                 "Couldn't make a code: ${e.message}"
@@ -409,7 +405,6 @@ class MainActivity : Activity() {
         shareStatus.setTextColor(if (AppState.sharing) green else muted)
         shareButton.text = if (AppState.sharing) "Stop" else "Start"
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
-        pinMenuButton.text = "Pairing PIN   ·   " + AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 
         val relayUrl = RelayClient.relayUrl(this)

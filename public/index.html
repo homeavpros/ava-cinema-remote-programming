@@ -78,10 +78,9 @@
 
       <div class="sectionHead"><h2>Add remote with code</h2></div>
       <div class="card away">
-        <p class="cardHint">For a remote that’s never been on this Wi-Fi. On the remote, open the companion app → Options → Add this remote to a computer, then type the code it shows and the remote’s Pairing PIN.</p>
+        <p class="cardHint">For a remote that’s never been on this Wi-Fi. On the remote, open the companion app → Options → Add this remote to a computer, then type the code it shows.</p>
         <form id="addCodeForm" class="inline">
           <input id="addCodeInput" placeholder="Code, like K7QM-2XPA" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Code from the remote">
-          <input id="addPinInput" class="pinBox" placeholder="PIN" inputmode="numeric" autocomplete="off" maxlength="8" aria-label="Pairing PIN from the remote">
           <button type="submit" class="btn secondary">Add remote</button>
         </form>
         <p id="addCodeMsg" class="msg" role="status"></p>
@@ -118,6 +117,21 @@
     </nav>
   </section>
 
+  <!-- ===== PIN popup ===== -->
+  <div id="pinDialog" class="dialogBackdrop" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pinDialogTitle">
+      <h3 id="pinDialogTitle">Enter PIN</h3>
+      <p class="dialogText">To connect to <strong id="pinDialogName">this remote</strong>, enter the Pairing PIN shown in the companion app on the remote. You only need to do this once.</p>
+      <form id="pinDialogForm" class="pinForm">
+        <input id="pinDialogInput" inputmode="numeric" maxlength="7" placeholder="000 000" autocomplete="off" aria-label="PIN from the remote">
+        <p id="pinDialogError" class="dialogError" role="alert" hidden></p>
+        <div class="dialogButtons">
+          <button type="button" id="pinDialogCancel" class="btn secondary">Cancel</button>
+          <button type="submit" id="pinDialogPair" class="btn primary">Connect</button>
+        </div>
+      </form>
+    </div>
+  </div>
   <script src="/app.js"></script>
 </body>
 </html>

@@ -271,5 +271,20 @@ details.alt summary:hover { color: var(--text); }
 .otherRemotes summary:hover { color: var(--text); }
 .cardHint { margin: 0 0 12px; font-size: 13.5px; color: var(--text-2); }
 .card.away #relayText:not([hidden]) + .relaySteps + #relayRemotes { margin-top: 10px; }
-#addCodeForm .pinBox { flex: 0 0 96px; width: 96px; text-align: center; letter-spacing: .1em; }
-#addCodeForm #addCodeInput { min-width: 0; }
+.dialogBackdrop {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+  background: rgba(5,6,8,.66); backdrop-filter: blur(4px); padding: 24px;
+}
+.dialogBackdrop[hidden] { display: none; }
+.dialog {
+  width: 100%; max-width: 380px; padding: 24px; border-radius: 16px;
+  background: var(--surface-2); border: 1px solid var(--border-strong); box-shadow: 0 24px 60px rgba(0,0,0,.55);
+}
+.dialog h3 { margin: 0 0 6px; font-size: 18px; }
+.dialogText { margin: 0 0 16px; font-size: 13.5px; color: var(--text-2); line-height: 1.5; }
+.dialogText strong { color: var(--text); font-weight: 600; }
+.dialog .pinForm { display: block; }
+.dialog .pinForm input { width: 100%; height: 52px; text-align: center; font-size: 24px; letter-spacing: .25em; }
+.dialogError { margin: 8px 0 0; font-size: 13px; color: var(--red); }
+.dialogButtons { display: flex; gap: 10px; margin-top: 16px; }
+.dialogButtons .btn { flex: 1; justify-content: center; }

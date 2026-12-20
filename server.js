@@ -1074,8 +1074,7 @@ const server = createServer(async (req, res) => {
       const { code, pin } = await readBody(req);
       const c = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(c)) return sendJson(res, 400, { error: "Enter the 8-character code shown on the remote, like K7QM-2XPA." });
-      const p = String(pin || "").replace(/\D/g, "");
-      if (!/^\d{4,8}$/.test(p)) return sendJson(res, 400, { error: "Enter the remote's Pairing PIN (in the companion app: Options → Pairing PIN)." });
+      const p = String(pin || "").replace(/\D/g, ""); // optional: pairs right away when given
       let room;
       try {
         const r = await doFetch(base.replace(/\/+$/, "") + "/pair?code=" + c);
@@ -1093,10 +1092,10 @@ const server = createServer(async (req, res) => {
         return sendJson(res, 400, { error: "The code is right, but the remote didn't answer. Make sure the companion app is sharing, then try again." });
       }
       const id = String(info.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
-      const paired = await pairWithPin(target, p);
+      const paired = p ? await pairWithPin(target, p) : { ok: true };
       if (!paired.ok) {
         return sendJson(res, 400, { error: paired.reason === "wrong-pin"
-          ? "Wrong PIN. Check it in the remote's companion app: Options → Pairing PIN. (After 5 wrong tries it locks for 5 minutes.)"
+          ? "Wrong PIN. Check the Pairing PIN in the remote's companion app. (After 5 wrong tries it locks for 5 minutes.)"
           : "The remote didn't answer while checking the PIN. Try again." });
       }
       if (paired.token) await saveToken(id, paired.token).catch(() => {});
