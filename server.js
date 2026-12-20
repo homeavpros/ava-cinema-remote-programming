@@ -1,4 +1,4 @@
-// AVA Cinema Remote Programming: show and control an Android device (e.g. an AVA Cinema Remote)
+// AVA Cinema Remote Companion Desktop: show and control an Android device (e.g. an AVA Cinema Remote)
 // in a web browser, over Wi-Fi.
 //
 // How it works:
@@ -1272,7 +1272,7 @@ export { adb };
 // Run directly with `node server.js`
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   startServer().then(async () => {
-    console.log(`\nAVA Cinema Remote Programming is running: open http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT} in your browser.\n`);
+    console.log(`\nAVA Cinema Remote Companion Desktop is running: open http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT} in your browser.\n`);
     try {
       await adb(["version"]);
     } catch (e) {

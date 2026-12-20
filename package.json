@@ -1,8 +1,8 @@
 {
   "name": "ava-cinema-remote-programming",
-  "productName": "AVA Cinema Remote Programming",
-  "version": "2.13.0",
-  "description": "See and control an AVA Cinema Remote's screens from your computer over Wi-Fi",
+  "productName": "AVA Cinema Remote Companion Desktop",
+  "version": "3.0.0",
+  "description": "See and control an AVA Cinema Remote's screens from your computer, at home or away",
   "author": "Remote Mirror",
   "type": "module",
   "main": "main.js",
@@ -20,7 +20,7 @@
   },
   "build": {
     "appId": "com.remotemirror.app",
-    "productName": "AVA Cinema Remote Programming",
+    "productName": "AVA Cinema Remote Companion Desktop",
     "copyright": "Includes scrcpy server (Apache 2.0) by Genymobile",
     "files": [
       "main.js",
@@ -39,7 +39,7 @@
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico",
-      "artifactName": "AVA-Cinema-Remote-Programming-Setup-${version}.exe"
+      "artifactName": "AVA-Cinema-Remote-Companion-Desktop-Setup-${version}.exe"
     },
     "nsis": {
       "oneClick": false,
@@ -47,7 +47,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "AVA Cinema Remote Programming",
+      "shortcutName": "AVA Cinema Remote Companion Desktop",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "license": "build/license.txt"

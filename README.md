@@ -1,19 +1,19 @@
-# AVA Cinema Remote Programming (desktop app)
+# AVA Cinema Remote Companion Desktop (desktop app)
 
 See and control an Android device, such as an AVA Cinema Remote, from your Windows PC over Wi‑Fi.
 
 ## Install
 
-1. Run `AVA-Cinema-Remote-Programming-Setup-2.1.0.exe`.
+1. Run `AVA-Cinema-Remote-Companion-Desktop-Setup-3.0.0.exe`.
 2. The installer isn't code-signed, so Windows may show "Windows protected your PC." Click **More info**, then **Run anyway**.
-3. Open **AVA Cinema Remote Programming** from the Start menu or the desktop shortcut.
+3. Open **AVA Cinema Remote Companion Desktop** from the Start menu or the desktop shortcut.
 
-On first launch, AVA Cinema Remote Programming looks for Google's adb tool in the usual places: your PATH, Android Studio's SDK folder, `C:\platform-tools`, and `platform-tools` folders in your home, Downloads or Desktop folder. If it can't find adb, it downloads it from Google once (about 7 MB).
+On first launch, AVA Cinema Remote Companion Desktop looks for Google's adb tool in the usual places: your PATH, Android Studio's SDK folder, `C:\platform-tools`, and `platform-tools` folders in your home, Downloads or Desktop folder. If it can't find adb, it downloads it from Google once (about 7 MB).
 
 ## Connect the remote
 
 1. On the remote, go to **Settings → Developer options → Wireless debugging** and turn it on.
-2. In AVA Cinema Remote Programming, open **"First time? Pair the device."** On the remote, tap **Pair device with pairing code**. Enter the IP:port and 6-digit code it shows, then press **Pair**.
+2. In AVA Cinema Remote Companion Desktop, open **"First time? Pair the device."** On the remote, tap **Pair device with pairing code**. Enter the IP:port and 6-digit code it shows, then press **Pair**.
 3. Enter the **IP address & port** from the main Wireless debugging screen and press **Connect**.
 4. Press **Mirror**.
 

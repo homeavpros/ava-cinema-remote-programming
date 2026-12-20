@@ -1,4 +1,4 @@
-// AVA Cinema Remote Programming desktop app (Electron).
+// AVA Cinema Remote Companion Desktop desktop app (Electron).
 // Finds (or downloads) Google's adb tool, runs the mirror server on this
 // computer only, and shows the mirror page in its own window.
 
@@ -28,6 +28,10 @@ let win = null;
 let quitting = false;
 let usingOwnAdb = false;
 
+// The app was renamed (from "AVA Cinema Remote Programming"); keep using the same
+// data folder so pairings, saved remotes and downloaded updates carry over.
+app.setPath("userData", path.join(app.getPath("appData"), "AVA Cinema Remote Programming"));
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 }
@@ -43,7 +47,7 @@ app.on("second-instance", () => {
 
 function showStatus(title, detail = "", isError = false) {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>AVA Cinema Remote Programming</title>
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>AVA Cinema Remote Companion Desktop</title>
 <style>
   body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
     background:#0f1115;color:#e8eaf0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
@@ -154,11 +158,11 @@ async function downloadAdb() {
 }
 
 async function ensureAdb() {
-  await showStatus("Starting AVA Cinema Remote Programming…", "Looking for Android tools (adb)…");
+  await showStatus("Starting AVA Cinema Remote Companion Desktop…", "Looking for Android tools (adb)…");
   const found = await findAdb();
   if (found) return found;
 
-  await showStatus("Downloading Android tools…", "AVA Cinema Remote Programming needs Google's free adb tool (about 7 MB).\nThis happens only once.");
+  await showStatus("Downloading Android tools…", "AVA Cinema Remote Companion Desktop needs Google's free adb tool (about 7 MB).\nThis happens only once.");
   return await downloadAdb();
 }
 
@@ -292,7 +296,7 @@ async function boot() {
     minWidth: 360,
     minHeight: 480,
     backgroundColor: "#0f1115",
-    title: "AVA Cinema Remote Programming",
+    title: "AVA Cinema Remote Companion Desktop",
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -311,7 +315,7 @@ async function boot() {
     usingOwnAdb = found.own;
     console.log("Using adb:", found.path);
 
-    await showStatus("Starting AVA Cinema Remote Programming…", "Starting the mirror service…");
+    await showStatus("Starting AVA Cinema Remote Companion Desktop…", "Starting the mirror service…");
     const port = await startOnFreePort();
     const base = `http://127.0.0.1:${port}/`;
     win.webContents.on("will-navigate", (e, url) => {
@@ -324,9 +328,9 @@ async function boot() {
   } catch (e) {
     console.error(e);
     await showStatus(
-      "Couldn't start AVA Cinema Remote Programming",
-      `${e.message}\n\nCheck your internet connection and open AVA Cinema Remote Programming again.\n\n` +
-        `Or download Google's "SDK Platform-Tools for Windows", unzip it to C:\\platform-tools, and reopen AVA Cinema Remote Programming.`,
+      "Couldn't start AVA Cinema Remote Companion Desktop",
+      `${e.message}\n\nCheck your internet connection and open AVA Cinema Remote Companion Desktop again.\n\n` +
+        `Or download Google's "SDK Platform-Tools for Windows", unzip it to C:\\platform-tools, and reopen AVA Cinema Remote Companion Desktop.`,
       true,
     );
   }
@@ -352,5 +356,5 @@ app.on("before-quit", (e) => {
 
 process.on("uncaughtException", (e) => {
   console.error(e);
-  if (app.isReady()) dialog.showErrorBox("AVA Cinema Remote Programming", e.message);
+  if (app.isReady()) dialog.showErrorBox("AVA Cinema Remote Companion Desktop", e.message);
 });

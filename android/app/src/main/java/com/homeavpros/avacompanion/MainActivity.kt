@@ -70,7 +70,7 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
         }
         column.addView(label("AVA Remote Companion", 22f, cText, bold = true))
-        column.addView(label("Lets AVA Cinema Remote Programming on your computer see and control this remote. No developer mode needed.", 14f, muted).apply {
+        column.addView(label("Lets the AVA Cinema Remote Companion Desktop app on your computer see and control this remote. No developer mode needed.", 14f, muted).apply {
             setPadding(0, dp(6), 0, dp(20))
         })
 
@@ -262,7 +262,7 @@ class MainActivity : Activity() {
             !AppState.sharing -> "Not sharing. Tap Start, then “Start now” on the next screen."
             computer != null && computer.startsWith("127.") -> "✓ Connected to your computer through the relay (away from home)"
             computer != null -> "✓ Connected to computer $computer"
-            else -> "Sharing. Waiting for your computer… (open AVA Cinema Remote Programming)" +
+            else -> "Sharing. Waiting for your computer… (open AVA Cinema Remote Companion Desktop)" +
                 (if (RelayClient.relayUrl(this) != null) "\nAway from home: ${RelayClient.state}" else "")
         }
         shareStatus.setTextColor(if (AppState.sharing) green else muted)

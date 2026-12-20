@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">AVA Remote Companion</string>
     <string name="accessibility_label">AVA Remote Companion</string>
-    <string name="accessibility_description">Lets AVA Cinema Remote Programming on your computer tap, swipe and type on this remote while you are sharing its screen. It only acts on commands from a computer you have paired with the PIN shown in the app.</string>
+    <string name="accessibility_description">Lets AVA Cinema Remote Companion Desktop on your computer tap, swipe and type on this remote while you are sharing its screen. It only acts on commands from a computer you have paired with the PIN shown in the app.</string>
 </resources>

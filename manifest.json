@@ -1,12 +1,12 @@
 {
-  "version": "2.13.0",
+  "version": "3.0.0",
   "minShell": "2.2.0",
-  "notes": "Relay built in: nothing to type",
+  "notes": "Renamed to AVA Cinema Remote Companion Desktop",
   "files": {
-    "server.js": "ba82a96d88b1f5db3bc31ab9483e411803d4a3f72fcca70afbbed41f9c5b8e44",
-    "package.json": "a428ccfd525db82a3b69d9bdb830c857fd569701118ccfce153ddf3ac7d67102",
+    "server.js": "42b5ff7d9f49c7c07acc56f16fec958742f8f299811893c587250c881ef49e7c",
+    "package.json": "95a6a645311f2bc32b373be85724a59bba41e2fe9d2d577c91efed28717d7dce",
     "public/app.js": "312e1ea61a033fc7e6d9d27d1afb36d36cd9cf123273d9cc6df8dfd729f64bd8",
-    "public/index.html": "90ba158b68c18d3ac41dd7a271f02114b9235dd7454e9aa4a49e7255fb3d9932",
+    "public/index.html": "73166cb3ef96b9549670d2f3937dd7943699a69abcdc2f296797930d58022239",
     "public/style.css": "ae7e7474e0ee2708daa228e6bde1142a7c1c495f595799e2c6afccce88305b65"
   }
 }
