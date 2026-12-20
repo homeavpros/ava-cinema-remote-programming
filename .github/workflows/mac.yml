@@ -31,6 +31,16 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder --mac --publish never
 
+      - name: Check the app is signed and starts
+        run: |
+          APP="$(ls -d dist/mac-universal/*.app | head -1)"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          lipo -archs "$APP/Contents/MacOS/"* 
+          "$APP/Contents/MacOS/AVA Cinema Remote Companion Desktop" > run.log 2>&1 &
+          PID=$!
+          sleep 20
+          if kill -0 $PID 2>/dev/null; then echo "App is running"; kill $PID; else echo "App exited early"; cat run.log; exit 1; fi
+
       - name: Publish to the "mac-latest" release
         env:
           GH_TOKEN: ${{ github.token }}

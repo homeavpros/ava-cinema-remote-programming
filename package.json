@@ -65,7 +65,7 @@
       "icon": "build/icon.png",
       "category": "public.app-category.utilities",
       "artifactName": "AVA-Cinema-Remote-Companion-Desktop-${version}-mac.${ext}",
-      "identity": null,
+      "identity": "-",
       "hardenedRuntime": false,
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "Finds your AVA Cinema Remote on your Wi-Fi and connects to it.",
