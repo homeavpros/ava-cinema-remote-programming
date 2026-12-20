@@ -67,6 +67,16 @@ object Updater {
         }
     }
 
+    /**
+     * Reinstall the latest build through Android's app-store style installer.
+     * Apps installed this way aren't covered by "restricted settings", which may
+     * unlock the Accessibility switch on devices that hide the unlock option.
+     */
+    fun reinstallAsStore(ctx: Context) {
+        if (availableCode == 0L) availableCode = installedCode(ctx)
+        install(ctx)
+    }
+
     /** Download the APK and hand it to Android's installer. */
     fun install(ctx: Context) {
         if (state == State.DOWNLOADING || state == State.INSTALLING) return
@@ -81,6 +91,10 @@ object Updater {
                 val installer = app.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(app.packageName)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    // Install like an app store does (not like a downloaded file)
+                    params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
+                }
                 if (Build.VERSION.SDK_INT >= 31) {
                     // Lets later updates install without a prompt once this app installed itself
                     params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)

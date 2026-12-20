@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var accessButton: Button
     private lateinit var restrictedHelp: TextView
     private lateinit var appInfoButton: Button
+    private lateinit var fixButton: Button
     private lateinit var shareStatus: TextView
     private lateinit var shareButton: Button
     private lateinit var pinText: TextView
@@ -77,7 +78,7 @@ class MainActivity : Activity() {
         }
         card1.addView(accessButton)
         restrictedHelp = label(
-            "Switch grayed out (“Restricted setting”)? Tap Open app info below, then the ⋮ menu → “Allow restricted settings”. Then come back and tap Open Accessibility settings again.",
+            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting: the app reinstalls itself the way an app store would, then try the switch again. Or use Open app info → ⋮ → “Allow restricted settings” if your remote shows it.",
             13f, muted
         ).apply { setPadding(0, dp(12), 0, dp(8)) }
         card1.addView(restrictedHelp)
@@ -88,6 +89,21 @@ class MainActivity : Activity() {
             )
         }
         card1.addView(appInfoButton)
+        fixButton = button("Fix restricted setting", primary = false) {
+            if (!Updater.canInstall(this)) {
+                AppState.lastError = "First allow this app to install apps (the switch on the next screen), then tap Fix again."
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } else {
+                AppState.lastError = null
+                if (AppState.sharing) startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
+                Updater.reinstallAsStore(this)
+            }
+            refresh()
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
+        card1.addView(fixButton)
         column.addView(card1)
 
         // Step 2: share
@@ -172,6 +188,8 @@ class MainActivity : Activity() {
         accessButton.visibility = if (accessOn) View.GONE else View.VISIBLE
         restrictedHelp.visibility = if (accessOn) View.GONE else View.VISIBLE
         appInfoButton.visibility = if (accessOn) View.GONE else View.VISIBLE
+        fixButton.visibility = if (accessOn) View.GONE else View.VISIBLE
+        fixButton.isEnabled = Updater.state != Updater.State.DOWNLOADING && Updater.state != Updater.State.INSTALLING
 
         val computer = AppState.connectedComputer
         shareStatus.text = when {
