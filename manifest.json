@@ -1,11 +1,11 @@
 {
-  "version": "2.10.0",
+  "version": "2.10.1",
   "minShell": "2.2.0",
-  "notes": "Away from home through your own free Cloudflare relay",
+  "notes": "Clearer help when a remote isn't online away from home",
   "files": {
     "server.js": "b43a8763e0d245ed7ccab305409b83dcaac279b65102065b099d54687d2d34d7",
-    "package.json": "24ec08c6c3f2f9c4466e562799d5266eac0d5b9956f7ffeb77dd4429afae5f12",
-    "public/app.js": "f2989764e5cade23fbbb64906488286b0c0e2ee4ed96842908a5ff4d582bfdc8",
+    "package.json": "0e14f4635dd12179412fedfe027d9639192c2685a9cc9df25ff20c0f67e90d94",
+    "public/app.js": "87305898a9ff26bee03c6099b758c42ef5e408f4354feeb03176d108f55a944f",
     "public/index.html": "7153c57b7bbcffb95ceaa9e650103ce4b3a208321c3998e9b52623b396c93197",
     "public/style.css": "5663d14285ebf9d28c56008e28680116fab1d183e38bbd640a60f568ce905fee"
   }
