@@ -1,12 +1,12 @@
 {
-  "version": "2.4.1",
+  "version": "2.5.0",
   "minShell": "2.2.0",
-  "notes": "Removed QR pairing",
+  "notes": "Works with the AVA Remote Companion app; fixes the Back/Home/Volume buttons",
   "files": {
-    "server.js": "dcaed3d7aa621f564cf8f8b9f6935d96701fd9227586c6b3ec7d88151b356f49",
-    "package.json": "e5f4b532097e17eaed19fea3be0a1e7789854e0f52d2560ebf2a3b7d767c69bb",
-    "public/app.js": "3211a36f4bd8172c7b93ce7c868d525c9ea5861c93b86d520e5c86ae71c559b5",
+    "server.js": "0515602457ba2bb1c8d9f02ae3fb103b7a2164033c4fc22c7eeaf1f762cc20ae",
+    "package.json": "56004a3010fc05550590e84772437e475b39e562143ded59518f7938453da86d",
+    "public/app.js": "cc0c33ba68626f13bf17d23d7b46a29a54462c3ac6e6365826a6dcd515fdb3f0",
     "public/index.html": "027426112559518b020ca5c498a74e99a3e268b4561bd9dafd103614378386dc",
-    "public/style.css": "1d8640b3651dab464745540eafe810eaa6c4434d48efec4396bc69fdbc68e5ea"
+    "public/style.css": "c5401d560528a2d76d0cd322683b3475b25589b7fad2328ab74f06006100bd98"
   }
 }

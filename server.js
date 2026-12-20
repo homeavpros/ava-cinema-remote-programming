@@ -14,6 +14,8 @@ import { readFileSync } from "node:fs";
 import { mkdir, writeFile, rm, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import net from "node:net";
+import dgram from "node:dgram";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 // When running as a downloaded update (outside the app bundle), the app
@@ -386,6 +388,157 @@ function toI16Fixed(f) {
   return Math.max(-0x8000, Math.min(0x7fff, v));
 }
 
+// ---------- AVA Remote Companion (Android app on the remote, no developer mode) ----------
+// The companion app broadcasts a small UDP "I'm here" message every 2 seconds.
+// We connect to it over TCP. Frames both ways: [type u8][length u32][payload],
+// type 1 = JSON, type 2 = video packet in the same format the page already plays.
+
+const COMPANION_BEACON_PORT = 47800;
+const companions = new Map(); // id -> { id, name, host, port, seen }
+
+function startCompanionDiscovery() {
+  try {
+    const sock = dgram.createSocket({ type: "udp4", reuseAddr: true });
+    sock.on("message", (buf, rinfo) => {
+      try {
+        const m = JSON.parse(buf.toString());
+        if (m.app !== "ava-companion" || !m.id) return;
+        companions.set(String(m.id), {
+          id: String(m.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64),
+          name: String(m.name || "AVA Remote").slice(0, 80),
+          host: rinfo.address,
+          port: Number(m.port) || 47801,
+          seen: Date.now(),
+        });
+      } catch {}
+    });
+    sock.on("error", (e) => console.warn("Companion discovery unavailable:", e.message));
+    sock.bind(COMPANION_BEACON_PORT, () => {
+      try { sock.setBroadcast(true); } catch {}
+    });
+  } catch (e) {
+    console.warn("Companion discovery unavailable:", e.message);
+  }
+}
+startCompanionDiscovery();
+
+function liveCompanions() {
+  const now = Date.now();
+  return [...companions.values()].filter((c) => now - c.seen < 8000);
+}
+
+// Tokens the companion gave us after the PIN was entered once
+function tokenFile() {
+  const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
+  return path.join(dir, electron?.app ? "companions.json" : ".ava-remote-companions.json");
+}
+function loadTokens() {
+  try { return JSON.parse(readFileSync(tokenFile(), "utf8")); } catch { return {}; }
+}
+async function saveToken(id, token) {
+  const all = loadTokens();
+  all[id] = token;
+  await writeFile(tokenFile(), JSON.stringify(all, null, 2));
+}
+
+class CompanionSession {
+  constructor(ws, companion) {
+    this.ws = ws;
+    this.companion = companion;
+    this.serial = "companion:" + companion.id;
+    this.displayId = 0;
+    this.closed = false;
+    this.socket = null;
+    this.buf = Buffer.alloc(0);
+  }
+
+  sendJson(obj) {
+    if (this.ws.readyState === 1) this.ws.send(JSON.stringify(obj));
+  }
+
+  frame(type, payload) {
+    const head = Buffer.alloc(5);
+    head[0] = type;
+    head.writeUInt32BE(payload.length, 1);
+    this.socket?.write(Buffer.concat([head, payload]));
+  }
+
+  sendToRemote(obj) {
+    if (this.socket && !this.socket.destroyed) this.frame(1, Buffer.from(JSON.stringify(obj)));
+  }
+
+  auth(pin = "") {
+    this.sendToRemote({ type: "auth", token: loadTokens()[this.companion.id] || "", pin });
+  }
+
+  async start() {
+    const { host, port, name } = this.companion;
+    this.sendJson({ type: "status", text: `Connecting to ${name}…` });
+    this.socket = await new Promise((resolve, reject) => {
+      const s = net.connect(port, host);
+      s.setNoDelay(true);
+      s.setTimeout(10000, () => s.destroy(new Error("The remote didn't answer.")));
+      s.once("connect", () => { s.setTimeout(0); resolve(s); });
+      s.once("error", reject);
+    });
+    this.socket.on("data", (chunk) => this.onData(chunk));
+    const end = () => {
+      if (!this.closed) {
+        this.sendJson({ type: "error", text: "The remote stopped sharing. Tap Start in the companion app to share again." });
+        this.close();
+      }
+    };
+    this.socket.on("close", end);
+    this.socket.on("error", () => {});
+  }
+
+  onData(chunk) {
+    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
+    while (this.buf.length >= 5) {
+      const len = this.buf.readUInt32BE(1);
+      if (this.buf.length < 5 + len) break;
+      const type = this.buf[0];
+      const payload = this.buf.subarray(5, 5 + len);
+      this.buf = this.buf.subarray(5 + len);
+      if (type === 2) {
+        const isConfig = payload[0] & 1;
+        if (this.ws.readyState === 1 && (isConfig || this.ws.bufferedAmount < 8 * 1024 * 1024)) this.ws.send(Buffer.from(payload));
+      } else if (type === 1) {
+        let msg;
+        try { msg = JSON.parse(payload.toString()); } catch { continue; }
+        this.onMessage(msg);
+      }
+    }
+  }
+
+  onMessage(msg) {
+    if (msg.type === "hello") this.auth();
+    else if (msg.type === "authfail") this.sendJson({ type: "needpin", wrong: msg.reason === "wrong-pin" });
+    else if (msg.type === "ready") {
+      if (msg.token) saveToken(this.companion.id, msg.token).catch(() => {});
+      this.sendJson({ type: "ready", deviceName: msg.name || this.companion.name, width: msg.width, height: msg.height });
+      this.wakeTimer = setInterval(() => this.sendToRemote({ type: "key", keycode: 224 }), 20000);
+    }
+  }
+
+  handleInput(msg) {
+    if (msg.type === "pin") {
+      const pin = String(msg.pin || "").replace(/\D/g, "").slice(0, 6);
+      if (pin.length === 6) this.auth(pin);
+      return;
+    }
+    if (["touch", "scroll", "key", "text", "wake", "reset"].includes(msg.type)) this.sendToRemote(msg);
+  }
+
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    clearInterval(this.wakeTimer);
+    try { this.socket?.destroy(); } catch {}
+    if (this.ws.readyState === 1) this.ws.close();
+  }
+}
+
 // ---------- finding remotes on the network (no IP typing) ----------
 // Android's Wireless debugging announces itself on the local network (mDNS).
 // adb can list those announcements: "_adb-tls-connect._tcp" when Wireless
@@ -580,8 +733,11 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/devices") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
-      let devices = await listDevices();
-      if (await autoConnect(devices)) devices = await listDevices();
+      let devices = await listDevices().catch(() => []);
+      if (await autoConnect(devices)) devices = await listDevices().catch(() => []);
+      for (const c of liveCompanions()) {
+        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.host });
+      }
       sendJson(res, 200, { devices });
       return;
     }
@@ -598,6 +754,7 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/displays") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       const serial = url.searchParams.get("serial") || "";
+      if (serial.startsWith("companion:")) return sendJson(res, 200, { displays: [{ id: 0, width: 0, height: 0 }] });
       const devices = await listDevices();
       if (!devices.some((d) => d.serial === serial && d.state === "device")) {
         return sendJson(res, 400, { error: "That device isn't connected." });
@@ -666,6 +823,23 @@ wss.on("connection", async (ws, req) => {
   const key = `${serial}#${displayId}`;
   let session;
   try {
+    if (serial.startsWith("companion:")) {
+      const comp = liveCompanions().find((c) => "companion:" + c.id === serial);
+      if (!comp) throw new Error("Can't find that remote anymore. Make sure the companion app is sharing.");
+      activeBySerial.get(key)?.close();
+      session = new CompanionSession(ws, comp);
+      activeBySerial.set(key, session);
+      ws.on("message", (data, isBinary) => {
+        if (isBinary) return;
+        try { session.handleInput(JSON.parse(data.toString())); } catch {}
+      });
+      ws.on("close", () => {
+        session.close();
+        if (activeBySerial.get(key) === session) activeBySerial.delete(key);
+      });
+      await session.start();
+      return;
+    }
     const devices = await listDevices();
     const dev = devices.find((d) => d.serial === serial);
     if (!dev) throw new Error("That device isn't connected anymore. Reconnect it and try again.");

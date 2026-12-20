@@ -40,7 +40,7 @@ function deviceRow(d) {
   const sub = document.createElement("div");
   sub.className = "deviceSub";
   if (ready) {
-    sub.textContent = d.serial;
+    sub.textContent = d.kind === "companion" ? `Companion app · ${d.address}` : d.serial;
   } else {
     sub.classList.add("warn");
     sub.textContent = d.state === "unauthorized" ? "Tap “Allow” on the remote to continue" : `Status: ${d.state}`;
@@ -248,9 +248,45 @@ class ScreenView {
   }
 
   showOverlay(text, isError = false) {
+    this.overlay.classList.remove("pin");
     this.overlay.textContent = text;
     this.overlay.classList.toggle("error", isError);
     this.overlay.hidden = false;
+    updateLiveChip();
+  }
+
+  // Companion app: ask for the 6-digit PIN shown on the remote (first time only)
+  askPin(wrong) {
+    this.overlay.hidden = false;
+    this.overlay.classList.remove("error");
+    this.overlay.classList.add("pin");
+    this.overlay.innerHTML = "";
+    const title = document.createElement("div");
+    title.className = "pinTitle";
+    title.textContent = wrong ? "That PIN didn’t match. Try again." : "Enter the PIN shown in the companion app on the remote";
+    const form = document.createElement("form");
+    form.className = "pinForm";
+    const input = document.createElement("input");
+    input.inputMode = "numeric";
+    input.maxLength = 7;
+    input.placeholder = "000 000";
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "PIN from the remote");
+    const btn = document.createElement("button");
+    btn.type = "submit";
+    btn.className = "btn primary";
+    btn.textContent = "Pair";
+    form.append(input, btn);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const pin = input.value.replace(/\D/g, "");
+      if (pin.length !== 6) { input.focus(); return; }
+      this.overlay.classList.remove("pin");
+      this.showOverlay("Pairing…");
+      this.send({ type: "pin", pin });
+    };
+    this.overlay.append(title, form);
+    setTimeout(() => input.focus(), 50);
     updateLiveChip();
   }
 
@@ -274,6 +310,7 @@ class ScreenView {
           if (this === views[0]) $("deviceName").textContent = msg.deviceName || "";
           this.showOverlay("Waiting for video…");
         } else if (msg.type === "error") this.showOverlay(msg.text, true);
+        else if (msg.type === "needpin") this.askPin(msg.wrong);
         else if (msg.type === "notice") {
           this.notice.textContent = msg.text;
           this.notice.hidden = false;
@@ -509,7 +546,7 @@ document.addEventListener("paste", (e) => {
 });
 
 // Back/Home/etc. go to the main screen
-document.querySelectorAll(".keys button").forEach((btn) => {
+document.querySelectorAll(".controlBar button").forEach((btn) => {
   btn.addEventListener("click", () => {
     const v = views[0];
     if (!v) return;
