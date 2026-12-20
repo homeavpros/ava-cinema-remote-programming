@@ -337,7 +337,7 @@ class MainActivity : Activity() {
         return c
     }
 
-    private fun makeAddCode() {    private fun makeAddCode() {
+    private fun makeAddCode() {
         addCodeText.setTextColor(muted)
         addCodeText.text = "Making a code…"
         addCodeButton.isEnabled = false
