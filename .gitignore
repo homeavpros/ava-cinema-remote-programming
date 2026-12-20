@@ -1,6 +1,5 @@
 node_modules
 dist/
-app/
 package-lock.json
 android/.gradle/
 android/build/

@@ -1,0 +1,201 @@
+package com.homeavpros.avacompanion
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.text.TextUtils
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** One simple screen: turn on control once, then Start/Stop sharing. Shows the pairing PIN. */
+class MainActivity : Activity() {
+
+    private val REQUEST_CAPTURE = 1
+    private val handler = Handler(Looper.getMainLooper())
+
+    private lateinit var accessStatus: TextView
+    private lateinit var accessButton: Button
+    private lateinit var shareStatus: TextView
+    private lateinit var shareButton: Button
+    private lateinit var pinText: TextView
+    private lateinit var errorText: TextView
+
+    private val bg = Color.parseColor("#0B0C0F")
+    private val surface = Color.parseColor("#141519")
+    private val text = Color.parseColor("#F2F3F5")
+    private val muted = Color.parseColor("#A4A8B3")
+    private val accent = Color.parseColor("#6E7BFF")
+    private val green = Color.parseColor("#3DDC84")
+    private val amber = Color.parseColor("#F5B544")
+
+    private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(28))
+            setBackgroundColor(bg)
+        }
+        column.addView(label("AVA Remote Companion", 22f, text, bold = true))
+        column.addView(label("Lets AVA Cinema Remote Programming on your computer see and control this remote. No developer mode needed.", 14f, muted).apply {
+            setPadding(0, dp(6), 0, dp(20))
+        })
+
+        // Step 1: accessibility (once)
+        val card1 = card()
+        card1.addView(label("1 · Allow control (once)", 16f, text, bold = true))
+        accessStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
+        card1.addView(accessStatus)
+        accessButton = button("Open Accessibility settings") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        card1.addView(accessButton)
+        column.addView(card1)
+
+        // Step 2: share
+        val card2 = card()
+        card2.addView(label("2 · Share the screen", 16f, text, bold = true))
+        shareStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
+        card2.addView(shareStatus)
+        shareButton = button("Start") { toggleSharing() }
+        card2.addView(shareButton)
+        column.addView(card2)
+
+        // PIN
+        val card3 = card()
+        card3.addView(label("Pairing PIN", 16f, text, bold = true))
+        card3.addView(label("Enter this on your computer the first time it connects.", 14f, muted).apply { setPadding(0, dp(4), 0, dp(8)) })
+        pinText = label("", 34f, text, bold = true).apply { letterSpacing = 0.2f; typeface = Typeface.MONOSPACE }
+        card3.addView(pinText)
+        card3.addView(button("Forget paired computers", primary = false) {
+            AppState.forgetComputers(this)
+            refresh()
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
+        column.addView(card3)
+
+        errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
+        column.addView(errorText)
+
+        setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(column) })
+
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+        }
+    }
+
+    private val ticker = object : Runnable {
+        override fun run() { refresh(); handler.postDelayed(this, 1000) }
+    }
+
+    override fun onResume() { super.onResume(); handler.post(ticker) }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(ticker) }
+
+    private fun refresh() {
+        val accessOn = isAccessibilityOn()
+        accessStatus.text = if (accessOn) "✓ On" else "Off. Tap below, find “AVA Remote Companion” and switch it on."
+        accessStatus.setTextColor(if (accessOn) green else amber)
+        accessButton.visibility = if (accessOn) View.GONE else View.VISIBLE
+
+        val computer = AppState.connectedComputer
+        shareStatus.text = when {
+            !AppState.sharing -> "Not sharing. Tap Start, then “Start now” on the next screen."
+            computer != null -> "✓ Connected to computer $computer"
+            else -> "Sharing. Waiting for your computer… (open AVA Cinema Remote Programming)"
+        }
+        shareStatus.setTextColor(if (AppState.sharing) green else muted)
+        shareButton.text = if (AppState.sharing) "Stop" else "Start"
+        pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
+        errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
+    }
+
+    private fun toggleSharing() {
+        if (AppState.sharing) {
+            startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
+            handler.postDelayed({ refresh() }, 300)
+            return
+        }
+        val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        @Suppress("DEPRECATION")
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_CAPTURE)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CAPTURE) return
+        if (resultCode != RESULT_OK || data == null) {
+            AppState.lastError = "Screen sharing wasn't allowed."
+            refresh()
+            return
+        }
+        val intent = Intent(this, StreamService::class.java)
+            .putExtra(StreamService.EXTRA_RESULT_CODE, resultCode)
+            .putExtra(StreamService.EXTRA_DATA, data)
+        startForegroundService(intent)
+        handler.postDelayed({ refresh() }, 500)
+    }
+
+    private fun isAccessibilityOn(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        val me = ComponentName(this, ControlService::class.java)
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(enabled)
+        for (s in splitter) {
+            val cn = ComponentName.unflattenFromString(s)
+            if (cn != null && cn == me) return true
+        }
+        return false
+    }
+
+    // ---------- tiny UI helpers ----------
+
+    private fun label(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(14), dp(16), dp(16))
+        background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(14).toFloat() }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(12) }
+    }
+
+    private fun button(s: String, primary: Boolean = true, onClick: () -> Unit) = Button(this).apply {
+        text = s
+        isAllCaps = false
+        textSize = 15f
+        setTextColor(if (primary) Color.WHITE else text)
+        background = GradientDrawable().apply {
+            setColor(if (primary) accent else Color.parseColor("#1B1D22"))
+            cornerRadius = dp(10).toFloat()
+        }
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48))
+        setOnClickListener { onClick() }
+    }
+}

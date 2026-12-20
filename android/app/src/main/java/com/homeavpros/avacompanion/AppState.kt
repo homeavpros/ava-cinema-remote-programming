@@ -1,0 +1,54 @@
+package com.homeavpros.avacompanion
+
+import android.content.Context
+import java.security.SecureRandom
+
+/** State shared between the screen, the streaming service and the control service. */
+object AppState {
+    const val TCP_PORT = 47801      // the computer connects here
+    const val BEACON_PORT = 47800   // we announce ourselves here (UDP broadcast)
+
+    @Volatile var sharing = false
+    @Volatile var connectedComputer: String? = null
+    @Volatile var lastError: String? = null
+
+    private const val PREFS = "companion"
+    private val random = SecureRandom()
+
+    /** A 6-digit PIN shown on the remote. A computer must enter it once to pair. */
+    fun pin(ctx: Context): String {
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        var pin = prefs.getString("pin", null)
+        if (pin == null) {
+            pin = String.format("%06d", random.nextInt(1_000_000))
+            prefs.edit().putString("pin", pin).apply()
+        }
+        return pin
+    }
+
+    fun newPin(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("pin").apply()
+    }
+
+    /** Computers that entered the PIN get a random token so they don't need it again. */
+    fun isTrusted(ctx: Context, token: String): Boolean {
+        if (token.length < 16) return false
+        val set = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("tokens", emptySet()) ?: emptySet()
+        return token in set
+    }
+
+    fun trustNewComputer(ctx: Context): String {
+        val bytes = ByteArray(24).also { random.nextBytes(it) }
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val set = HashSet(prefs.getStringSet("tokens", emptySet()) ?: emptySet())
+        set.add(token)
+        prefs.edit().putStringSet("tokens", set).apply()
+        return token
+    }
+
+    fun forgetComputers(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("tokens").apply()
+        newPin(ctx)
+    }
+}

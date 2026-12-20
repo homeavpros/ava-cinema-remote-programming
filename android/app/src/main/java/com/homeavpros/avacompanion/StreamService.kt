@@ -1,0 +1,381 @@
+package com.homeavpros.avacompanion
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.DisplayMetrics
+import android.util.Log
+import android.view.Display
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.ServerSocket
+import java.net.Socket
+import kotlin.concurrent.thread
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Captures the remote's main screen, encodes it as H.264 and streams it to a
+ * paired computer over the local network. Also announces itself with a UDP
+ * broadcast so the computer can find it without an IP address.
+ *
+ * Frames on the TCP connection, both directions: [type u8][length u32][payload]
+ *   type 1 = JSON message, type 2 = video packet ([flags u8][pts u64][H.264 data])
+ */
+class StreamService : Service() {
+
+    companion object {
+        private const val TAG = "AvaCompanion"
+        const val EXTRA_RESULT_CODE = "resultCode"
+        const val EXTRA_DATA = "data"
+        const val ACTION_STOP = "com.homeavpros.avacompanion.STOP"
+        private const val CHANNEL = "sharing"
+        private const val MAX_SIZE = 1280
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var projection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var encoder: MediaCodec? = null
+    private var serverSocket: ServerSocket? = null
+    private var beaconSocket: DatagramSocket? = null
+    @Volatile private var client: Socket? = null
+    @Volatile private var clientOut: DataOutputStream? = null
+    @Volatile private var running = false
+    @Volatile private var configPacket: ByteArray? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+    private var videoWidth = 0
+    private var videoHeight = 0
+    private var screenWidth = 0
+    private var screenHeight = 0
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (running) return START_NOT_STICKY
+
+        // Android 14+ requires the foreground service to be running before the projection starts
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(1, notification)
+        }
+
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
+        val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+            intent?.getParcelableExtra(EXTRA_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION") intent?.getParcelableExtra(EXTRA_DATA)
+        }
+        if (data == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        try {
+            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val proj = mpm.getMediaProjection(resultCode, data) ?: throw IllegalStateException("Screen sharing was not allowed")
+            projection = proj
+            proj.registerCallback(object : MediaProjection.Callback() {
+                override fun onStop() { main.post { stopSelf() } }
+            }, main)
+            running = true
+            AppState.sharing = true
+            AppState.lastError = null
+            keepAwake()
+            startEncoder(proj)
+            startServer()
+            startBeacon()
+        } catch (e: Exception) {
+            Log.e(TAG, "Couldn't start sharing", e)
+            AppState.lastError = e.message ?: e.toString()
+            stopSelf()
+        }
+        return START_NOT_STICKY
+    }
+
+    // ---------- screen capture + encoding ----------
+
+    private fun startEncoder(proj: MediaProjection) {
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val display = dm.getDisplay(Display.DEFAULT_DISPLAY)
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION") display.getRealMetrics(metrics)
+        screenWidth = metrics.widthPixels
+        screenHeight = metrics.heightPixels
+
+        val scale = minOf(1.0, MAX_SIZE.toDouble() / max(screenWidth, screenHeight))
+        videoWidth = ((screenWidth * scale) / 8).roundToInt() * 8
+        videoHeight = ((screenHeight * scale) / 8).roundToInt() * 8
+
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, videoWidth, videoHeight).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+            setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
+            // Keep sending frames when the screen isn't changing, so a new viewer gets a picture
+            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
+        }
+        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val surface = codec.createInputSurface()
+        codec.start()
+        encoder = codec
+
+        virtualDisplay = proj.createVirtualDisplay(
+            "ava-companion", videoWidth, videoHeight, metrics.densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null
+        )
+
+        thread(name = "encoder") {
+            val info = MediaCodec.BufferInfo()
+            while (running) {
+                val index = try { codec.dequeueOutputBuffer(info, 100_000) } catch (e: Exception) { break }
+                if (index < 0) continue
+                val buffer = codec.getOutputBuffer(index)
+                if (buffer != null && info.size > 0) {
+                    val bytes = ByteArray(info.size)
+                    buffer.position(info.offset)
+                    buffer.get(bytes, 0, info.size)
+                    val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
+                    val isKey = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                    if (isConfig) configPacket = bytes
+                    sendVideo(isConfig, isKey, if (isConfig) 0 else info.presentationTimeUs, bytes)
+                }
+                try { codec.releaseOutputBuffer(index, false) } catch (e: Exception) { break }
+            }
+        }
+    }
+
+    private fun requestKeyFrame() {
+        try {
+            encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+        } catch (_: Exception) {}
+    }
+
+    // ---------- network ----------
+
+    private fun startServer() {
+        val ss = ServerSocket()
+        ss.reuseAddress = true
+        ss.bind(InetSocketAddress(AppState.TCP_PORT))
+        serverSocket = ss
+        thread(name = "server") {
+            while (running) {
+                val socket = try { ss.accept() } catch (e: Exception) { break }
+                thread(name = "client") { handleClient(socket) }
+            }
+        }
+    }
+
+    private fun writeFrame(out: DataOutputStream, type: Int, payload: ByteArray) {
+        synchronized(out) {
+            out.writeByte(type)
+            out.writeInt(payload.size)
+            out.write(payload)
+            out.flush()
+        }
+    }
+
+    private fun sendJson(out: DataOutputStream, obj: JSONObject) = writeFrame(out, 1, obj.toString().toByteArray())
+
+    private fun handleClient(socket: Socket) {
+        socket.tcpNoDelay = true
+        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+        val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 64 * 1024))
+        var authed = false
+        try {
+            socket.soTimeout = 30_000
+            sendJson(out, JSONObject().put("type", "hello").put("name", deviceName()).put("needAuth", true))
+            while (running) {
+                val type = input.readUnsignedByte()
+                val len = input.readInt()
+                if (len < 0 || len > 1_000_000) break
+                val payload = ByteArray(len)
+                input.readFully(payload)
+                if (type != 1) continue
+                val msg = JSONObject(String(payload))
+                if (!authed) {
+                    if (msg.optString("type") != "auth") continue
+                    val token = msg.optString("token")
+                    val pin = msg.optString("pin")
+                    var newToken: String? = null
+                    authed = when {
+                        AppState.isTrusted(this, token) -> true
+                        pin.isNotEmpty() && pin == AppState.pin(this) -> { newToken = AppState.trustNewComputer(this); true }
+                        else -> false
+                    }
+                    if (!authed) {
+                        sendJson(out, JSONObject().put("type", "authfail")
+                            .put("reason", if (pin.isEmpty()) "pin" else "wrong-pin"))
+                        continue
+                    }
+                    // Only one computer at a time: the newest one takes over
+                    try { client?.close() } catch (_: Exception) {}
+                    client = socket
+                    clientOut = out
+                    socket.soTimeout = 0
+                    AppState.connectedComputer = socket.inetAddress.hostAddress
+                    val ok = JSONObject().put("type", "ready").put("name", deviceName())
+                        .put("width", videoWidth).put("height", videoHeight)
+                    if (newToken != null) ok.put("token", newToken)
+                    sendJson(out, ok)
+                    configPacket?.let { sendVideoTo(out, true, false, 0, it) }
+                    requestKeyFrame()
+                    continue
+                }
+                // Commands from the computer
+                if (msg.optString("type") == "reset") requestKeyFrame()
+                else main.post { ControlService.instance?.handle(msg, videoWidth, videoHeight, screenWidth, screenHeight) ?: Unit }
+                if (msg.optString("type") == "key" && msg.optInt("keycode") == 224) refreshWake()
+            }
+        } catch (_: Exception) {
+        } finally {
+            if (client === socket) {
+                client = null
+                clientOut = null
+                AppState.connectedComputer = null
+            }
+            try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun sendVideo(isConfig: Boolean, isKey: Boolean, pts: Long, data: ByteArray) {
+        val out = clientOut ?: return
+        try {
+            sendVideoTo(out, isConfig, isKey, pts, data)
+        } catch (_: Exception) {
+            try { client?.close() } catch (_: Exception) {}
+        }
+    }
+
+    private fun sendVideoTo(out: DataOutputStream, isConfig: Boolean, isKey: Boolean, pts: Long, data: ByteArray) {
+        val payload = ByteArray(9 + data.size)
+        payload[0] = ((if (isConfig) 1 else 0) or (if (isKey) 2 else 0)).toByte()
+        for (i in 0 until 8) payload[1 + i] = (pts ushr (56 - 8 * i)).toByte()
+        System.arraycopy(data, 0, payload, 9, data.size)
+        writeFrame(out, 2, payload)
+    }
+
+    /** Broadcast "I'm here" every 2 seconds so the computer finds us without an IP address. */
+    private fun startBeacon() {
+        val socket = DatagramSocket()
+        socket.broadcast = true
+        beaconSocket = socket
+        val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+        thread(name = "beacon") {
+            while (running) {
+                val msg = JSONObject()
+                    .put("app", "ava-companion").put("v", 1)
+                    .put("id", id).put("name", deviceName()).put("port", AppState.TCP_PORT)
+                    .toString().toByteArray()
+                for (addr in broadcastAddresses()) {
+                    try { socket.send(DatagramPacket(msg, msg.size, addr, AppState.BEACON_PORT)) } catch (_: Exception) {}
+                }
+                try { Thread.sleep(2000) } catch (_: InterruptedException) { break }
+            }
+        }
+    }
+
+    private fun broadcastAddresses(): List<InetAddress> {
+        val list = mutableListOf<InetAddress>(InetAddress.getByName("255.255.255.255"))
+        try {
+            for (ni in NetworkInterface.getNetworkInterfaces()) {
+                if (!ni.isUp || ni.isLoopback) continue
+                for (ia in ni.interfaceAddresses) ia.broadcast?.let { list.add(it) }
+            }
+        } catch (_: Exception) {}
+        return list.distinct()
+    }
+
+    private fun deviceName(): String {
+        val name = Settings.Global.getString(contentResolver, "device_name")
+        return if (!name.isNullOrBlank()) name else "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+    }
+
+    // ---------- keep the remote awake while sharing ----------
+
+    @Suppress("DEPRECATION")
+    private fun keepAwake() {
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(
+            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "AvaCompanion:screen"
+        ).apply { setReferenceCounted(false); acquire() }
+        val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        val mode = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        wifiLock = wm.createWifiLock(mode, "AvaCompanion:wifi").apply { setReferenceCounted(false); acquire() }
+    }
+
+    private fun refreshWake() {
+        try { wakeLock?.acquire() } catch (_: Exception) {}
+    }
+
+    // ---------- notification ----------
+
+    private fun buildNotification(): Notification {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Screen sharing", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, StreamService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setContentTitle("Sharing this remote's screen")
+            .setContentText("Your computer can see and control this remote.")
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .setOngoing(true)
+            .build()
+    }
+
+    override fun onDestroy() {
+        running = false
+        AppState.sharing = false
+        AppState.connectedComputer = null
+        try { client?.close() } catch (_: Exception) {}
+        try { serverSocket?.close() } catch (_: Exception) {}
+        try { beaconSocket?.close() } catch (_: Exception) {}
+        try { virtualDisplay?.release() } catch (_: Exception) {}
+        try { encoder?.stop() } catch (_: Exception) {}
+        try { encoder?.release() } catch (_: Exception) {}
+        try { projection?.stop() } catch (_: Exception) {}
+        try { wakeLock?.release() } catch (_: Exception) {}
+        try { wifiLock?.release() } catch (_: Exception) {}
+        super.onDestroy()
+    }
+}
