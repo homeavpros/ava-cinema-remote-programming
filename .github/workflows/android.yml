@@ -22,8 +22,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
-
+      # The Android SDK is already installed on GitHub's Ubuntu runners (ANDROID_HOME)
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
