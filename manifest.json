@@ -1,11 +1,11 @@
 {
-  "version": "3.6.1",
+  "version": "3.7.0",
   "minShell": "2.2.0",
-  "notes": "Published by Home AV Pros",
+  "notes": "Keypad shown at full size (removed auto-trim)",
   "files": {
     "server.js": "1f5d32c5e0635821001eececa115156d03731c1a8845bc6682361b5d04725659",
-    "package.json": "ced51ea987fb8ffa0cb5b5bbe51a47ae7b57a16a3f08623d4e340f6e16a160dd",
-    "public/app.js": "fdcde45925b89b230ba4743d241e4da4651ad87656657531b6043d4454fcf620",
+    "package.json": "4e4d895e445a6fb67c294d3b47b62add8ef7033ec25890dc7cc16152ab9e1db4",
+    "public/app.js": "e7f6aa5705a8a630006a2e905098b331ddad9d39143fe1692ba85639b3eb9321",
     "public/index.html": "61070a219204ef6b743a5530f9e6b25169ce30f96f1a50589422c148eab21c22",
     "public/style.css": "62ba9dcf83ec9ab49fb271e07c216734f859690845ddc5f1b289bb1037ea5469"
   }
