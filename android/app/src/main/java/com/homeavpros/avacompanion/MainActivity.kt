@@ -39,7 +39,7 @@ class MainActivity : Activity() {
 
     private val bg = Color.parseColor("#0B0C0F")
     private val surface = Color.parseColor("#141519")
-    private val text = Color.parseColor("#F2F3F5")
+    private val cText = Color.parseColor("#F2F3F5")
     private val muted = Color.parseColor("#A4A8B3")
     private val accent = Color.parseColor("#6E7BFF")
     private val green = Color.parseColor("#3DDC84")
@@ -57,7 +57,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(28), dp(20), dp(28))
             setBackgroundColor(bg)
         }
-        column.addView(label("AVA Remote Companion", 22f, text, bold = true))
+        column.addView(label("AVA Remote Companion", 22f, cText, bold = true))
         column.addView(label("Lets AVA Cinema Remote Programming on your computer see and control this remote. No developer mode needed.", 14f, muted).apply {
             setPadding(0, dp(6), 0, dp(20))
         })
@@ -75,7 +75,7 @@ class MainActivity : Activity() {
 
         // Step 2: share
         val card2 = card()
-        card2.addView(label("2 · Share the screen", 16f, text, bold = true))
+        card2.addView(label("2 · Share the screen", 16f, cText, bold = true))
         shareStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
         card2.addView(shareStatus)
         shareButton = button("Start") { toggleSharing() }
@@ -84,9 +84,9 @@ class MainActivity : Activity() {
 
         // PIN
         val card3 = card()
-        card3.addView(label("Pairing PIN", 16f, text, bold = true))
+        card3.addView(label("Pairing PIN", 16f, cText, bold = true))
         card3.addView(label("Enter this on your computer the first time it connects.", 14f, muted).apply { setPadding(0, dp(4), 0, dp(8)) })
-        pinText = label("", 34f, text, bold = true).apply { letterSpacing = 0.2f; typeface = Typeface.MONOSPACE }
+        pinText = label("", 34f, cText, bold = true).apply { letterSpacing = 0.2f; typeface = Typeface.MONOSPACE }
         card3.addView(pinText)
         card3.addView(button("Forget paired computers", primary = false) {
             AppState.forgetComputers(this)
@@ -189,7 +189,7 @@ class MainActivity : Activity() {
         text = s
         isAllCaps = false
         textSize = 15f
-        setTextColor(if (primary) Color.WHITE else text)
+        setTextColor(if (primary) Color.WHITE else cText)
         background = GradientDrawable().apply {
             setColor(if (primary) accent else Color.parseColor("#1B1D22"))
             cornerRadius = dp(10).toFloat()
