@@ -206,15 +206,23 @@ class MainActivity : Activity() {
 
         // ---------- Allow control page ----------
         val acc = subPage("Allow control (once)", "options")
-        val accCard = card()
-        accCard.addView(label(
-            "Control lets your computer tap and press buttons on this remote.\n\n" +
-            "Tap below to open this app's settings, then turn on its Accessibility / control permission. " +
-            "If the switch is grayed out, use the ⋮ menu (top right) → “Allow restricted settings” first, then turn it on.",
-            14f, cText
-        ).apply { setLineSpacing(dp(3).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) })
-        accCard.addView(button("Open app settings") { openAppsSettings() })
-        acc.addView(accCard)
+        acc.addView(label("Follow these steps once so your computer can tap and press buttons on this remote.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+
+        acc.addView(stepCard(
+            "1 · Open Accessibility and find AVA Remote Companion",
+            "Open Accessibility", { openAccessibilitySettings() }))
+        acc.addView(stepCard(
+            "2 · Tap the AVA Remote Companion switch. If a “Restricted setting” message pops up, close it, then come back here.",
+            null, null))
+        acc.addView(stepCard(
+            "3 · Open this app's App info page",
+            "Open App info", { openAppInfo() }))
+        acc.addView(stepCard(
+            "4 · Tap ⋮ (top right) → “Allow restricted settings”, then come back here. (The ⋮ only appears after step 2.)",
+            null, null))
+        acc.addView(stepCard(
+            "5 · Open Accessibility again and turn the AVA Remote Companion switch on. It should work now.",
+            "Open Accessibility", { openAccessibilitySettings() }))
         pages["access"] = scroll(acc)
 
         // ---------- Different relay page ----------
@@ -295,12 +303,22 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Open this app's own settings page (where control + "Allow restricted settings" live), with fallbacks. */
-    private fun openAppsSettings() {
+    /** Open Accessibility settings, with fallbacks. */
+    private fun openAccessibilitySettings() {
+        val tries = listOf(
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        for (i in tries) { try { startActivity(i); return } catch (_: Exception) {} }
+        AppState.lastError = "Couldn't open Settings. Open it yourself: Settings → Accessibility → AVA Remote Companion."
+        refresh()
+    }
+
+    /** Open this app's own App info page (where the ⋮ “Allow restricted settings” menu is), with fallbacks. */
+    private fun openAppInfo() {
         val tries = listOf(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            Intent(Settings.ACTION_APPLICATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         for (i in tries) { try { startActivity(i); return } catch (_: Exception) {} }
@@ -308,7 +326,18 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun makeAddCode() {
+    /** One numbered step: instruction text, and (when given) a button that opens what's needed. */
+    private fun stepCard(text: String, buttonLabel: String?, onClick: (() -> Unit)?): LinearLayout {
+        val c = card()
+        c.addView(label(text, 14f, cText).apply { setLineSpacing(dp(3).toFloat(), 1f) })
+        if (buttonLabel != null && onClick != null) {
+            c.addView(button(buttonLabel, primary = false) { onClick() }
+                .apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
+        }
+        return c
+    }
+
+    private fun makeAddCode() {    private fun makeAddCode() {
         addCodeText.setTextColor(muted)
         addCodeText.text = "Making a code…"
         addCodeButton.isEnabled = false
