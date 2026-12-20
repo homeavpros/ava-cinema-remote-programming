@@ -1,0 +1,50 @@
+name: Build desktop Tailscale component
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tailscale/**"
+      - ".github/workflows/tailscale-desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Fetch Tailscale library
+        working-directory: tailscale
+        run: |
+          go get tailscale.com@latest
+          go mod tidy
+
+      - name: Build (Windows, plus Linux for testing)
+        working-directory: tailscale
+        run: |
+          mkdir -p ../out
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../out/tsnode-windows-amd64.exe ./tsnode
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../out/tsnode-linux-amd64 ./tsnode
+          cd ../out && sha256sum tsnode-* > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tsnode
+          path: out/*
+
+      - name: Publish to the "desktop-components" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view desktop-components >/dev/null 2>&1 || \
+            gh release create desktop-components --title "Desktop app components" \
+              --notes "Downloaded automatically by AVA Cinema Remote Programming. Not meant to be run by hand."
+          gh release upload desktop-components out/tsnode-windows-amd64.exe out/tsnode-linux-amd64 out/SHA256SUMS --clobber
