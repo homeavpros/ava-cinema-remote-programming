@@ -39,8 +39,19 @@ export class Room {
     this.state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
+  // The companion's live control connection. Old ones can linger for a moment
+  // after a reconnect, so pick the newest that is still open.
   remote() {
-    return this.state.getWebSockets("remote")[0] || null;
+    const open = this.state.getWebSockets("remote").filter((ws) => ws.readyState === 1);
+    return open.length ? open[open.length - 1] : null;
+  }
+
+  safeSend(ws, msg) {
+    try { ws.send(msg); return true; } catch { return false; }
+  }
+
+  safeClose(ws, code, reason) {
+    try { ws.close(code, reason); } catch {}
   }
 
   async fetch(request) {
@@ -52,23 +63,20 @@ export class Room {
 
     if (role === "remote") {
       // A newer companion connection replaces the old one
-      for (const old of this.state.getWebSockets("remote")) {
-        try { old.close(4000, "replaced"); } catch {}
-      }
+      for (const old of this.state.getWebSockets("remote")) this.safeClose(old, 4000, "replaced");
       this.state.acceptWebSocket(server, ["remote"]);
     } else if (role === "viewer") {
       const remote = this.remote();
       this.state.acceptWebSocket(server, ["viewer", "v:" + conn]);
-      if (!remote) {
-        server.close(4404, "remote offline");
+      if (!remote || !this.safeSend(remote, JSON.stringify({ type: "open", conn }))) {
+        this.safeClose(server, 4404, "remote offline");
       } else {
         this.queues.set(conn, []);
-        remote.send(JSON.stringify({ type: "open", conn }));
         // Give up if the companion doesn't answer
         setTimeout(() => {
           if (this.queues.has(conn) && !this.state.getWebSockets("d:" + conn).length) {
             this.queues.delete(conn);
-            for (const v of this.state.getWebSockets("v:" + conn)) try { v.close(4408, "remote didn't answer"); } catch {}
+            for (const v of this.state.getWebSockets("v:" + conn)) this.safeClose(v, 4408, "remote didn't answer");
           }
         }, 15000);
       }
@@ -76,9 +84,9 @@ export class Room {
       const viewer = this.state.getWebSockets("v:" + conn)[0];
       this.state.acceptWebSocket(server, ["data", "d:" + conn]);
       if (!viewer) {
-        server.close(4404, "viewer gone");
+        this.safeClose(server, 4404, "viewer gone");
       } else {
-        for (const m of this.queues.get(conn) || []) server.send(m);
+        for (const m of this.queues.get(conn) || []) this.safeSend(server, m);
         this.queues.delete(conn);
       }
     }
@@ -86,7 +94,8 @@ export class Room {
   }
 
   partner(ws) {
-    const tags = this.state.getTags(ws);
+    let tags = [];
+    try { tags = this.state.getTags(ws); } catch { return null; }
     const v = tags.find((t) => t.startsWith("v:"));
     const d = tags.find((t) => t.startsWith("d:"));
     if (v) return { conn: v.slice(2), other: this.state.getWebSockets("d:" + v.slice(2))[0] || null, isViewer: true };
@@ -98,7 +107,7 @@ export class Room {
     const p = this.partner(ws);
     if (!p) return; // control connection: nothing to do (pings are auto-answered)
     if (p.other) {
-      try { p.other.send(message); } catch {}
+      if (!this.safeSend(p.other, message)) this.safeClose(ws, 1011, "partner gone");
     } else if (p.isViewer && this.queues.has(p.conn)) {
       const q = this.queues.get(p.conn);
       if (q.length < 256) q.push(message);
@@ -109,9 +118,10 @@ export class Room {
     const p = this.partner(ws);
     if (p) {
       this.queues.delete(p.conn);
-      if (p.other) try { p.other.close(1000, "closed"); } catch {}
+      if (p.other) this.safeClose(p.other, 1000, "closed");
     }
-    try { ws.close(code === 1005 ? 1000 : code, "closed"); } catch {}
+    // 1005/1006 can't be sent back; answer with a normal close
+    this.safeClose(ws, code >= 3000 && code < 5000 ? code : 1000, "closed");
   }
 
   async webSocketError(ws) {
