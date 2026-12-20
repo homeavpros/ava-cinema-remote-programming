@@ -36,6 +36,10 @@ The mirror page is also available at http://localhost:8000 while the app is open
 
 Limits: it shows the main screen only (Android doesn't let apps capture the keypad display), screen sharing needs a tap on the remote each time, and Windows may ask you to allow the app on private networks the first time.
 
+### Away from home (Tailscale)
+
+Install [Tailscale](https://tailscale.com) on the PC and on the remote and sign in to the same account. In the desktop app, under **Away from home**, add the remote's Tailscale name (or its 100.x.y.z address). The app checks saved remotes every 5 seconds and lists them under Devices when they're reachable. Traffic goes over Tailscale's encrypted connection.
+
 GitHub Actions builds the APK on every change under `android/` (`.github/workflows/android.yml`).
 
 ## Automatic updates

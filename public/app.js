@@ -40,7 +40,9 @@ function deviceRow(d) {
   const sub = document.createElement("div");
   sub.className = "deviceSub";
   if (ready) {
-    sub.textContent = d.kind === "companion" ? `Companion app · ${d.address}` : d.serial;
+    sub.textContent = d.kind === "companion"
+      ? `Companion app · ${d.remote ? "via " : ""}${d.address}`
+      : d.serial;
   } else {
     sub.classList.add("warn");
     sub.textContent = d.state === "unauthorized" ? "Tap “Allow” on the remote to continue" : `Status: ${d.state}`;
@@ -154,7 +156,56 @@ $("pairForm").onsubmit = (e) => {
   });
 };
 
-setInterval(() => { if (!setupEl.hidden) refreshDevices(); }, 4000);
+// ---------- away from home (Tailscale addresses) ----------
+
+function renderAddresses(list) {
+  const ul = $("addressList");
+  ul.innerHTML = "";
+  for (const a of list) {
+    const li = document.createElement("li");
+    const dot = document.createElement("span");
+    dot.className = "dot " + (a.online ? "green" : a.online === false ? "red" : "");
+    const addr = document.createElement("span");
+    addr.className = "addr";
+    addr.textContent = a.address;
+    const state = document.createElement("span");
+    state.className = "state";
+    state.textContent = a.online ? (a.name || "Reachable") : a.online === false ? "Not reachable" : "Checking…";
+    const del = document.createElement("button");
+    del.className = "iconBtn";
+    del.title = "Remove";
+    del.setAttribute("aria-label", `Remove ${a.address}`);
+    del.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    del.onclick = async () => {
+      try { renderAddresses((await api("/api/remote-addresses", { remove: a.address })).addresses); refreshDevices(); } catch {}
+    };
+    li.append(dot, addr, state, del);
+    ul.append(li);
+  }
+}
+
+async function refreshAddresses() {
+  try { renderAddresses((await api("/api/remote-addresses")).addresses); } catch {}
+}
+
+$("addressForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $("addressMsg");
+  msg.className = "msg";
+  msg.textContent = "";
+  try {
+    const { addresses } = await api("/api/remote-addresses", { add: $("addressInput").value });
+    $("addressInput").value = "";
+    renderAddresses(addresses);
+    msg.textContent = "Added. Make sure the companion app is sharing; the remote appears under Devices when it’s reachable.";
+  } catch (err) {
+    msg.className = "msg error";
+    msg.textContent = err.message;
+  }
+};
+refreshAddresses();
+
+setInterval(() => { if (!setupEl.hidden) { refreshDevices(); refreshAddresses(); } }, 4000);
 refreshDevices();
 // ---------- "Update now" ----------
 

@@ -425,9 +425,111 @@ function startCompanionDiscovery() {
 }
 startCompanionDiscovery();
 
+// --- Remotes saved by address (e.g. Tailscale name), for use away from home ---
+// The UDP "I'm here" signal only works on the same Wi-Fi, so these are checked
+// every few seconds by connecting and asking the companion who it is.
+
+function addressFile() {
+  const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
+  return path.join(dir, electron?.app ? "remote-addresses.json" : ".ava-remote-addresses.json");
+}
+function loadAddresses() {
+  try {
+    const list = JSON.parse(readFileSync(addressFile(), "utf8"));
+    return Array.isArray(list) ? list.filter((a) => typeof a === "string") : [];
+  } catch { return []; }
+}
+async function saveAddresses(list) {
+  await writeFile(addressFile(), JSON.stringify(list, null, 2));
+}
+const ADDRESS_RE = /^[A-Za-z0-9.-]{1,253}(:\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](:\d{1,5})?$/;
+const addressStatus = new Map(); // address -> { online, name, error, at }
+
+function splitAddress(address) {
+  const m = address.match(/^\[?(.+?)\]?(?::(\d+))?$/);
+  return { host: m[1], port: Number(m[2]) || 47801 };
+}
+
+// Connect, read "hello", ask for "info", then hang up
+function probeCompanion(address) {
+  const { host, port } = splitAddress(address);
+  return new Promise((resolve) => {
+    let buf = Buffer.alloc(0), hello = null, done = false;
+    const sock = net.connect(port, host);
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      sock.destroy();
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(hello ? { ...hello, displays: null } : null), 4000);
+    sock.on("error", () => finish(null));
+    sock.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 5) {
+        const len = buf.readUInt32BE(1);
+        if (buf.length < 5 + len) break;
+        const type = buf[0];
+        const payload = buf.subarray(5, 5 + len);
+        buf = buf.subarray(5 + len);
+        if (type !== 1) continue;
+        let msg;
+        try { msg = JSON.parse(payload.toString()); } catch { continue; }
+        if (msg.type === "hello") {
+          hello = { name: msg.name };
+          const body = Buffer.from(JSON.stringify({ type: "info" }));
+          const head = Buffer.alloc(5);
+          head[0] = 1;
+          head.writeUInt32BE(body.length, 1);
+          sock.write(Buffer.concat([head, body]));
+        } else if (msg.type === "info") {
+          finish({ id: msg.id, name: msg.name, displays: msg.displays });
+        }
+      }
+    });
+  });
+}
+
+let probing = false;
+async function probeSavedAddresses() {
+  if (probing) return;
+  probing = true;
+  try {
+    for (const address of loadAddresses()) {
+      const info = await probeCompanion(address);
+      if (!info) {
+        addressStatus.set(address, { online: false, at: Date.now() });
+        continue;
+      }
+      const { host, port } = splitAddress(address);
+      const id = String(info.id || "addr-" + address).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+      addressStatus.set(address, { online: true, name: info.name, at: Date.now() });
+      // Don't replace a remote that's also visible on the local Wi-Fi
+      const local = companions.get(id);
+      if (local && !local.viaAddress && Date.now() - local.seen < 8000) continue;
+      companions.set(id, {
+        id,
+        name: String(info.name || "AVA Remote").slice(0, 80),
+        host,
+        port,
+        viaAddress: address,
+        displays: Array.isArray(info.displays) && info.displays.length
+          ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
+          : [{ id: 0, width: 0, height: 0 }],
+        seen: Date.now(),
+      });
+    }
+  } finally {
+    probing = false;
+  }
+}
+setInterval(probeSavedAddresses, 5000);
+setTimeout(probeSavedAddresses, 500);
+
 function liveCompanions() {
   const now = Date.now();
-  return [...companions.values()].filter((c) => now - c.seen < 8000);
+  return [...companions.values()].filter((c) => now - c.seen < (c.viaAddress ? 15000 : 8000));
 }
 
 // Tokens the companion gave us after the PIN was entered once
@@ -723,6 +825,28 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
+    if (url.pathname === "/api/remote-addresses") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      let list = loadAddresses();
+      if (req.method === "POST") {
+        const { add, remove } = await readBody(req);
+        if (add !== undefined) {
+          const a = String(add).trim().toLowerCase();
+          if (!ADDRESS_RE.test(a)) return sendJson(res, 400, { error: "Enter the remote's Tailscale name (like ava-remote) or address (like 100.101.102.103)." });
+          if (!list.includes(a)) list.push(a);
+        }
+        if (remove !== undefined) {
+          list = list.filter((x) => x !== String(remove));
+          addressStatus.delete(String(remove));
+          for (const [id, c] of companions) if (c.viaAddress === String(remove)) companions.delete(id);
+        }
+        await saveAddresses(list);
+        probeSavedAddresses();
+      }
+      return sendJson(res, 200, {
+        addresses: list.map((a) => ({ address: a, ...(addressStatus.get(a) || { online: null }) })),
+      });
+    }
     if (req.method === "GET" && url.pathname === "/api/update") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       return sendJson(res, 200, await updateStatus(url.searchParams.get("force") === "1"));
@@ -741,7 +865,7 @@ const server = createServer(async (req, res) => {
       let devices = await listDevices().catch(() => []);
       if (await autoConnect(devices)) devices = await listDevices().catch(() => []);
       for (const c of liveCompanions()) {
-        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.host });
+        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.viaAddress || c.host, remote: !!c.viaAddress });
       }
       sendJson(res, 200, { devices });
       return;

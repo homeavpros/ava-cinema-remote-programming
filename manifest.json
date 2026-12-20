@@ -1,12 +1,12 @@
 {
-  "version": "2.7.2",
+  "version": "2.8.0",
   "minShell": "2.2.0",
-  "notes": "Check for updates button on the Devices page",
+  "notes": "Use the companion app away from home with Tailscale",
   "files": {
-    "server.js": "d4139548211f21273546fab522359da85eb0415bdc92f5b4f6c8ae2111f756be",
-    "package.json": "14be00f1ab30122f7699d24a3718e7d98fd7bd2a9655150b0803b1fcd6f14466",
-    "public/app.js": "723617e98308bb14a23328460d585c171fadbd18a54424bfc2947dff2047bd78",
-    "public/index.html": "94e923b9b5ed3d78708db0acc5eb9875b9b45e1b64b58be65fac38b74e56a6c0",
-    "public/style.css": "902da702456628335654fbea2d6bcf3d279cf954421250d75b55d091a5ff9078"
+    "server.js": "3b8585de2735aa024c4098ecdcd1872b7d123d95e2758fc4a892ad4fb08c7988",
+    "package.json": "e7eb6187f0ee4c27a1b27d53956f2a0879b374c7ae9f7024a08e88d111d4f355",
+    "public/app.js": "30393a3fd06a664c5476662fff40cc44d0e1bf6e36b64b5e4958aa1c4dc3b8f5",
+    "public/index.html": "c63c20dfc28523a36c65c250ccc252192b6cf9bffcfc2883f5dead724696d60e",
+    "public/style.css": "7511cc0d929afd8c288ebda062c2930c038d623ef0267195396b4e975a2dcd22"
   }
 }

@@ -86,6 +86,17 @@
         <p id="setupMsg" class="msg" role="status"></p>
       </div>
 
+      <div class="sectionHead"><h2>Away from home</h2></div>
+      <div class="card away">
+        <p>Use the companion app from anywhere with <strong>Tailscale</strong>, a free private network. Install Tailscale on this PC and on the remote, sign in to the same account on both, then add the remote’s Tailscale name here.</p>
+        <form id="addressForm" class="inline">
+          <input id="addressInput" placeholder="ava-remote or 100.101.102.103" autocomplete="off" spellcheck="false" aria-label="Remote's Tailscale name or address">
+          <button type="submit" class="btn secondary">Add</button>
+        </form>
+        <ul id="addressList" class="addressList"></ul>
+        <p id="addressMsg" class="msg" role="status"></p>
+      </div>
+
       <p class="footnote"><span id="appVersion"></span>Not affiliated with or endorsed by AVA.</p>
     </div>
   </section>

@@ -230,6 +230,13 @@ class StreamService : Service() {
                 input.readFully(payload)
                 if (type != 1) continue
                 val msg = JSONObject(String(payload))
+                if (!authed && msg.optString("type") == "info") {
+                    // Lets a computer that connects by address (e.g. over Tailscale) see who we are
+                    val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
+                    sendJson(out, JSONObject().put("type", "info").put("id", id).put("name", deviceName())
+                        .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() }))
+                    continue
+                }
                 if (!authed) {
                     if (msg.optString("type") != "auth") continue
                     val token = msg.optString("token")
