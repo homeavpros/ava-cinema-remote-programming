@@ -48,10 +48,7 @@ npm start           # run the app
 npm run dist:win    # build the Windows installer into dist/
 ```
 
-These files aren't in the repository, so add them before building:
-
-- `vendor/scrcpy-server`: scrcpy server v3.3.4 from https://github.com/Genymobile/scrcpy/releases/tag/v3.3.4 (the file `scrcpy-server-v3.3.4`, renamed)
-- `build/icon.ico`: any 256×256 icon
+The scrcpy server (`vendor/scrcpy-server`, v3.3.4) and the app icon (`build/`) are included.
 
 ## Credits
 
