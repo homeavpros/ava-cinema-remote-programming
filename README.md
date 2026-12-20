@@ -25,6 +25,19 @@ Click to tap, drag to swipe, scroll with the mouse wheel, and click the screen a
 
 The mirror page is also available at http://localhost:8000 while the app is open, on this PC only.
 
+## Companion app (no developer mode)
+
+`android/` has **AVA Remote Companion**, an Android app for the remote. It replaces Wireless debugging:
+
+1. Download `ava-remote-companion.apk` from the [companion-latest release](https://github.com/homeavpros/ava-cinema-remote-programming/releases/tag/companion-latest) and install it on the remote.
+2. In the app, tap **Open Accessibility settings** and switch on **AVA Remote Companion** (once).
+3. Tap **Start**, then **Start now** on Android's screen-sharing prompt.
+4. On the PC, the remote appears under Devices as "Companion app". Click **Open** and enter the 6-digit PIN shown on the remote (first time only).
+
+Limits: it shows the main screen only (Android doesn't let apps capture the keypad display), screen sharing needs a tap on the remote each time, and Windows may ask you to allow the app on private networks the first time.
+
+GitHub Actions builds the APK on every change under `android/` (`.github/workflows/android.yml`).
+
 ## Automatic updates
 
 Each time the app opens, and every 4 hours while it's open, it checks this repository's `manifest.json`. If there's a newer version, it downloads the changed files, checks each one against its SHA-256 hash, and asks whether to restart.
