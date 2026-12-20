@@ -28,6 +28,7 @@ object RelayClient {
         .build()
 
     @Volatile private var running = false
+    @Volatile private var generation = 0 // each start() gets a new number; older loops stop
     @Volatile private var control: WebSocket? = null
     @Volatile var state = "Off"
         private set
@@ -83,17 +84,18 @@ object RelayClient {
         appCtx = app
         if (base(app) == null) { state = "Off"; return }
         running = true
+        val gen = ++generation
         thread(name = "relay") {
             var delay = 2000L
-            while (running) {
+            while (running && gen == generation) {
                 val opened = connectControl(app)
                 if (opened) delay = 2000L
                 // Wait while connected; reconnect with a growing delay if it drops
-                while (running && control != null) {
+                while (running && gen == generation && control != null) {
                     try { control?.send("ping") } catch (_: Exception) {}
                     try { Thread.sleep(30_000) } catch (_: InterruptedException) { break }
                 }
-                if (!running) break
+                if (!running || gen != generation) break
                 try { Thread.sleep(delay) } catch (_: InterruptedException) { break }
                 delay = minOf(delay * 2, 60_000L)
             }
@@ -102,6 +104,7 @@ object RelayClient {
 
     fun stop() {
         running = false
+        generation++
         try { control?.close(1000, "stop") } catch (_: Exception) {}
         control = null
         state = "Off"
@@ -129,7 +132,13 @@ object RelayClient {
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { lost(webSocket) }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                state = "Can't reach relay"
+                state = "Can't reach relay (" + when {
+                    response != null -> "the relay answered HTTP ${response.code}; check the address"
+                    t is java.net.UnknownHostException -> "address not found; check for typos"
+                    t is javax.net.ssl.SSLException -> "secure connection failed: ${t.message}"
+                    t is java.net.SocketTimeoutException -> "timed out"
+                    else -> t.message ?: t.javaClass.simpleName
+                } + ")"
                 lost(webSocket)
                 done.countDown()
             }

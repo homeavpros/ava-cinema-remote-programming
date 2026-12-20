@@ -252,7 +252,7 @@ class MainActivity : Activity() {
         relayStatus.text = when {
             relayUrl == null -> "Lets your computer reach this remote from anywhere through your relay. Your computer sets this up automatically when it's on the same Wi-Fi, or type the relay address here."
             !AppState.sharing -> "Relay saved. It connects while sharing (tap Start above)."
-            else -> "Relay: ${RelayClient.state}\n${RelayClient.summary()}"
+            else -> "Relay: ${RelayClient.state}\nAddress: ${relayUrl.removePrefix("https://")}\n${RelayClient.summary()}"
         }
         relayStatus.setTextColor(if (AppState.sharing && RelayClient.state == "Connected") green else muted)
         keysText.text = if (AppState.recentKeys.isEmpty()) {
