@@ -1,11 +1,11 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.0",
   "minShell": "2.2.0",
-  "notes": "Options menu: Check for updates and relay setting moved into it",
+  "notes": "Less lag: late video is skipped instead of piling up",
   "files": {
-    "server.js": "42b5ff7d9f49c7c07acc56f16fec958742f8f299811893c587250c881ef49e7c",
-    "package.json": "d507b971495bf0ebe9033895d90a70f26c749671c76fdb556cf6da5b8403bd77",
-    "public/app.js": "435e69e0ea86de24d13ec97d41d26a57905eb2095371658002eda21ae75cb9f6",
+    "server.js": "f9070a6ad25531c78f36a0cb28b91f7dc9a60688b2037fc96067124bafce09cc",
+    "package.json": "c94de69b3a943d28c1cb2c8257fa98603b236fa7ed78d1ef4cd73e99f6209f1f",
+    "public/app.js": "8a51e7fa5f1ec883a4df7f50ac03b7f80540fe00624a6321f3d93134c8c64fb8",
     "public/index.html": "695b60d66c2949882984a07e588fdefe3e77f2e9a2b67340e0307df434641d30",
     "public/style.css": "057e86a5d20bf2c6ea8dd7992db214d7aabbb42706c0d3267d14fb9baee7b190"
   }
