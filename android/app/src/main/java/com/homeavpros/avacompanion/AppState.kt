@@ -12,6 +12,13 @@ object AppState {
     @Volatile var connectedComputer: String? = null
     @Volatile var lastError: String? = null
 
+    /** Last hardware keys pressed on the remote (for the Keypad test section). */
+    val recentKeys = java.util.concurrent.ConcurrentLinkedDeque<String>()
+    fun noteKey(text: String) {
+        recentKeys.addFirst(text)
+        while (recentKeys.size > 6) recentKeys.pollLast()
+    }
+
     private const val PREFS = "companion"
     private val random = SecureRandom()
 

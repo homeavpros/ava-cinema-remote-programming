@@ -12,6 +12,8 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import org.json.JSONObject
@@ -40,10 +42,22 @@ class ControlService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    /** Watch (never block) hardware key presses, so the Keypad test can show what keypad buttons send. */
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val device = InputDevice.getDevice(event.deviceId)?.name ?: "device ${event.deviceId}"
+            AppState.noteKey("${KeyEvent.keyCodeToString(event.keyCode)} (key ${event.keyCode}, scan ${event.scanCode}) from $device")
+        }
+        return false
+    }
     override fun onInterrupt() {}
 
     /** Called on the main thread. Video coordinates are scaled to the real screen. */
-    fun handle(msg: JSONObject, videoW: Int, videoH: Int, screenW: Int, screenH: Int, displayId: Int = 0) {
+    fun handle(
+        msg: JSONObject, videoW: Int, videoH: Int, screenW: Int, screenH: Int,
+        displayId: Int = 0, onRejected: (() -> Unit)? = null
+    ) {
         fun sx(x: Int, w: Int) = (x.toFloat() * screenW / maxOf(1, w)).coerceIn(0f, screenW - 1f)
         fun sy(y: Int, h: Int) = (y.toFloat() * screenH / maxOf(1, h)).coerceIn(0f, screenH - 1f)
 
@@ -61,7 +75,7 @@ class ControlService : AccessibilityService() {
                         val s = strokes.remove(id) ?: return
                         s.path.lineTo(x, y)
                         val duration = (SystemClock.uptimeMillis() - s.startTime).coerceIn(1, 10_000)
-                        dispatch(s.path, duration, displayId)
+                        dispatch(s.path, duration, displayId, onRejected)
                     }
                 }
             }
@@ -78,7 +92,7 @@ class ControlService : AccessibilityService() {
                     moveTo(x, y)
                     lineTo((x + dx * dist).coerceIn(0f, screenW - 1f), (y + dy * dist).coerceIn(0f, screenH - 1f))
                 }
-                dispatch(path, 150, displayId)
+                dispatch(path, 150, displayId, onRejected)
             }
             "key" -> when (msg.optInt("keycode")) {
                 4 -> performGlobalAction(GLOBAL_ACTION_BACK)
@@ -99,11 +113,14 @@ class ControlService : AccessibilityService() {
         }
     }
 
-    private fun dispatch(path: Path, duration: Long, displayId: Int = 0) {
+    private fun dispatch(path: Path, duration: Long, displayId: Int = 0, onRejected: (() -> Unit)? = null) {
         val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
         if (displayId != 0 && Build.VERSION.SDK_INT >= 30) builder.setDisplayId(displayId)
-        dispatchGesture(builder.build(), null, null)
+        val accepted = dispatchGesture(builder.build(), object : GestureResultCallback() {
+            override fun onCancelled(gestureDescription: GestureDescription?) { onRejected?.invoke() }
+        }, null)
+        if (!accepted) onRejected?.invoke()
     }
 
     // ---------- second screens (e.g. the keypad) ----------

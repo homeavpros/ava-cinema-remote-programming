@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var errorText: TextView
     private lateinit var updateStatus: TextView
     private lateinit var screensText: TextView
+    private lateinit var keysText: TextView
     private lateinit var updateButton: Button
 
     private val bg = Color.parseColor("#0B0C0F")
@@ -143,6 +144,14 @@ class MainActivity : Activity() {
         card5.addView(screensText)
         column.addView(card5)
 
+        // Keypad test: shows what physical keypad buttons send
+        val card6 = card()
+        card6.addView(label("Keypad test", 16f, cText, bold = true))
+        card6.addView(label("Press buttons on the remote's keypad. Each press shows here.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(6)) })
+        keysText = label("", 13f, cText).apply { setTextIsSelectable(true) }
+        card6.addView(keysText)
+        column.addView(card6)
+
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
         column.addView(errorText)
 
@@ -202,6 +211,9 @@ class MainActivity : Activity() {
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 
+        keysText.text = if (AppState.recentKeys.isEmpty()) {
+            if (isAccessibilityOn()) "(nothing yet)" else "Turn on control above first."
+        } else AppState.recentKeys.joinToString("\n")
         screensText.text = try { Screens.describe(this) } catch (e: Exception) { "Couldn't list screens: ${e.message}" }
 
         val current = "Version ${Updater.installedName(this)}"

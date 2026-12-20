@@ -77,6 +77,7 @@ class StreamService : Service() {
     private var videoHeight = 0
     private var screenWidth = 0
     private var screenHeight = 0
+    @Volatile private var lastRejectNotice = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -344,7 +345,20 @@ class StreamService : Service() {
                 val msg = JSONObject(String(payload))
                 val t = msg.optString("type")
                 if (t == "touch" || t == "scroll") {
-                    main.post { ControlService.instance?.handle(msg, realW, realH, realW, realH, display) }
+                    main.post {
+                        ControlService.instance?.handle(msg, realW, realH, realW, realH, display) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastRejectNotice > 5000) {
+                                lastRejectNotice = now
+                                thread {
+                                    try {
+                                        sendJson(out, JSONObject().put("type", "notice").put("text",
+                                            "Android didn't accept the tap on this screen. The keypad may only respond to its physical buttons."))
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } catch (_: Exception) {
