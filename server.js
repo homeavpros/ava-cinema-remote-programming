@@ -453,8 +453,11 @@ function tsFile(name) {
   const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
   return path.join(dir, electron?.app ? name : ".ava-" + name);
 }
+// The homeavpros relay is built in, so nobody has to type an address.
+// A different relay can still be saved in the app.
+const DEFAULT_RELAY = "https://ava-remote-relay.holy-dawn-5738.workers.dev";
 function relayUrl() {
-  try { return JSON.parse(readFileSync(relaySettingsFile(), "utf8")).url || ""; } catch { return ""; }
+  try { return JSON.parse(readFileSync(relaySettingsFile(), "utf8")).url || DEFAULT_RELAY; } catch { return DEFAULT_RELAY; }
 }
 function knownRemotes() {
   try { const v = JSON.parse(readFileSync(knownRemotesFile(), "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; }
@@ -1087,7 +1090,7 @@ const server = createServer(async (req, res) => {
         };
       });
       const chk = u ? await checkRelayCached(u) : null;
-      return sendJson(res, 200, { url: u, reachable: chk ? chk.ok : null, linking: chk ? chk.linking : null, remotes });
+      return sendJson(res, 200, { url: u, builtIn: u === DEFAULT_RELAY, reachable: chk ? chk.ok : null, linking: chk ? chk.linking : null, remotes });
     }
     if (req.method === "GET" && url.pathname === "/api/update") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });

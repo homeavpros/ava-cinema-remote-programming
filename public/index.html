@@ -57,10 +57,13 @@
           <li>Paste it here and click Save.</li>
           <li>While at home, open each remote here once. After that it works from anywhere while the companion app is sharing.</li>
         </ol>
-        <form id="relayForm" class="inline">
-          <input id="relayInput" placeholder="ava-remote-relay.yourname.workers.dev" autocomplete="off" spellcheck="false" aria-label="Relay address">
-          <button type="submit" class="btn secondary">Save</button>
-        </form>
+        <details id="relayOther" class="alt">
+          <summary>Use a different relay</summary>
+          <form id="relayForm" class="inline">
+            <input id="relayInput" placeholder="relay address (leave empty for the built-in one)" autocomplete="off" spellcheck="false" aria-label="Relay address">
+            <button type="submit" class="btn secondary">Save</button>
+          </form>
+        </details>
         <ul id="relayRemotes" class="addressList"></ul>
         <form id="addCodeForm" class="inline" hidden>
           <input id="addCodeInput" placeholder="Code from the remote, like K7QM-2XPA" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Code from the remote">

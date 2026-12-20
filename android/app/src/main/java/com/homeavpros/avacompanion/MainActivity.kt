@@ -139,7 +139,7 @@ class MainActivity : Activity() {
         relayStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(8)) }
         cardRelay.addView(relayStatus)
         relayInput = EditText(this).apply {
-            hint = "ava-remote-relay.yourname.workers.dev"
+            hint = "Built-in relay (type an address only to use a different one)"
             setHintTextColor(Color.parseColor("#6D717C"))
             setTextColor(cText)
             textSize = 15f
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
             background = GradientDrawable().apply { setColor(bg); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
             setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-            setText(RelayClient.relayUrl(this@MainActivity)?.removePrefix("https://") ?: "")
+            setText(RelayClient.relayUrl(this@MainActivity)?.takeIf { it != RelayClient.DEFAULT_RELAY }?.removePrefix("https://") ?: "")
         }
         cardRelay.addView(relayInput)
         cardRelay.addView(button("Save relay address", primary = false) {
@@ -272,9 +272,11 @@ class MainActivity : Activity() {
 
         val relayUrl = RelayClient.relayUrl(this)
         relayStatus.text = when {
-            relayUrl == null -> "Lets your computer reach this remote from anywhere through your relay. Your computer sets this up automatically when it's on the same Wi-Fi, or type the relay address here."
+            relayUrl == null -> "Lets your computer reach this remote from anywhere."
             !AppState.sharing -> "Relay saved. It connects while sharing (tap Start above)."
-            else -> "Relay: ${RelayClient.state}\nAddress: ${relayUrl.removePrefix("https://")}\n${RelayClient.summary()}"
+            else -> "Relay: ${RelayClient.state}" +
+                (if (relayUrl != RelayClient.DEFAULT_RELAY) "\nAddress: ${relayUrl.removePrefix("https://")}" else " (built in)") +
+                "\n${RelayClient.summary()}"
         }
         relayStatus.setTextColor(if (AppState.sharing && RelayClient.state == "Connected") green else muted)
         addCodeButton.visibility = if (relayUrl != null) View.VISIBLE else View.GONE

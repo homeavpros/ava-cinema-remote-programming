@@ -44,8 +44,11 @@ object RelayClient {
         private set
     private var appCtx: Context? = null
 
+    /** The homeavpros relay is built in; a different one can be saved in the app. */
+    const val DEFAULT_RELAY = "https://ava-remote-relay.holy-dawn-5738.workers.dev"
+
     fun relayUrl(ctx: Context): String? =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("relayUrl", null)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("relayUrl", null) ?: DEFAULT_RELAY
 
     /** Random id for this remote on the relay (made once). */
     fun room(ctx: Context): String {
@@ -63,7 +66,7 @@ object RelayClient {
     fun setRelayUrl(ctx: Context, url: String) {
         if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1")) return
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString("relayUrl", null) == url) {
+        if ((prefs.getString("relayUrl", null) ?: DEFAULT_RELAY) == url) {
             if (!running && AppState.sharing) start(ctx)
             return
         }
@@ -73,9 +76,11 @@ object RelayClient {
         if (AppState.sharing) start(ctx)
     }
 
+    /** Go back to the built-in relay. */
     fun clear(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("relayUrl").apply()
         stop()
+        if (AppState.sharing) start(ctx)
     }
 
     private fun base(ctx: Context): String? = relayUrl(ctx)?.trimEnd('/')?.replaceFirst(Regex("^http"), "ws")

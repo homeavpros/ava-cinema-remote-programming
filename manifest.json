@@ -1,12 +1,12 @@
 {
-  "version": "2.12.0",
+  "version": "2.13.0",
   "minShell": "2.2.0",
-  "notes": "Add a remote from anywhere with a code",
+  "notes": "Relay built in: nothing to type",
   "files": {
-    "server.js": "4434fc0f271ae48cb3340f5a1db80272def17f69f4dbc9e04c730188c0353e87",
-    "package.json": "79747318983332503f0ed5ccce05ba9af1d731ac364f350bcaf28a98b6bb34b2",
-    "public/app.js": "0685bdcdd781dc949bb56d1ca5d8f7134b44491745f4e955108d409f1f1f8ab8",
-    "public/index.html": "7cd63c64052c10c9502b969d371e2951a8bffca90b0eff673cbc04bbb1bfd125",
+    "server.js": "ba82a96d88b1f5db3bc31ab9483e411803d4a3f72fcca70afbbed41f9c5b8e44",
+    "package.json": "a428ccfd525db82a3b69d9bdb830c857fd569701118ccfce153ddf3ac7d67102",
+    "public/app.js": "312e1ea61a033fc7e6d9d27d1afb36d36cd9cf123273d9cc6df8dfd729f64bd8",
+    "public/index.html": "90ba158b68c18d3ac41dd7a271f02114b9235dd7454e9aa4a49e7255fb3d9932",
     "public/style.css": "ae7e7474e0ee2708daa228e6bde1142a7c1c495f595799e2c6afccce88305b65"
   }
 }

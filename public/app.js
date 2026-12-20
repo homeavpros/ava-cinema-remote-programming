@@ -92,7 +92,7 @@ $("refreshBtn").onclick = () => refreshDevices(true);
 
 function renderRelay(r) {
   const text = $("relayText"), steps = $("relaySteps"), list = $("relayRemotes");
-  if (document.activeElement !== $("relayInput")) $("relayInput").value = r.url ? r.url.replace(/^https:\/\//, "") : "";
+  if (document.activeElement !== $("relayInput")) $("relayInput").value = r.url && !r.builtIn ? r.url.replace(/^https:\/\//, "") : "";
   list.innerHTML = "";
   $("addCodeForm").hidden = !r.url;
   if (!r.url) {
@@ -109,7 +109,9 @@ function renderRelay(r) {
   text.append(dot, document.createTextNode(
     !r.reachable ? "  Can’t reach the relay right now. Check the address or your internet connection."
     : r.linking === false ? "  The relay is online, but its connection part (Cloudflare Durable Objects) isn’t working, so remotes can’t connect. Redeploy the relay, or ask for help."
-    : "  Relay is set up. Remotes appear under Devices from anywhere while the companion app is sharing."));
+    : r.builtIn
+      ? "  Ready. Remotes appear under Devices from anywhere while the companion app is sharing. To add one that’s never been on this Wi-Fi, use the code it shows."
+      : "  Your own relay is set up. Remotes appear under Devices from anywhere while the companion app is sharing."));
   for (const rem of r.remotes || []) {
     const li = document.createElement("li");
     li.innerHTML = '<span class="dot"></span><span class="addr"></span><span class="state"></span>';
@@ -151,7 +153,7 @@ $("relayForm").onsubmit = async (e) => {
   try {
     const r = await api("/api/relay", { url: $("relayInput").value });
     msg.className = "msg ok";
-    msg.textContent = r.url ? "Saved. Now open your remote here once while at home." : "Relay removed.";
+    msg.textContent = r.builtIn ? "Using the built-in relay." : "Saved. Remotes need the same relay address in the companion app.";
     renderRelay(r);
   } catch (err) {
     msg.className = "msg error";
