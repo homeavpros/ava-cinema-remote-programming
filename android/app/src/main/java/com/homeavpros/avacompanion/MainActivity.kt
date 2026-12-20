@@ -205,26 +205,24 @@ class MainActivity : Activity() {
     }
 
     private fun onTsButton() {
-        val st = TailscaleManager.refresh()
-        when {
-            !TailscaleManager.isEnabled(this) -> TailscaleManager.setEnabled(this, true)
-            st.optString("state") == "Running" -> TailscaleManager.setEnabled(this, false)
-            else -> TailscaleManager.setEnabled(this, false)
-        }
+        TailscaleManager.clearCrash(this)
+        TailscaleManager.setEnabled(this, !TailscaleManager.isEnabled(this))
         refresh()
     }
 
     private fun refreshTs() {
         val on = TailscaleManager.isEnabled(this)
-        val st = TailscaleManager.refresh()
+        val st = TailscaleManager.status(this)
+        val crash = if (on) TailscaleManager.crashReport(this) else null
         val state = st.optString("state")
         val url = st.optString("authURL")
         var showQr = false
         tsStatus.text = when {
             !on -> "Lets your computer reach this remote from anywhere, using built-in Tailscale (free). Nothing else to install."
-            TailscaleManager.error != null -> "Problem: ${TailscaleManager.error}"
+            crash != null && state != "Running" -> "Tailscale stopped with an error. Please send this to support:\n\n$crash"
             state == "NeedsLogin" && url.isNotEmpty() -> { showQr = true; "Sign in to Tailscale: scan this with your phone (or open the link), and use the same account as on your computer." }
             state == "NeedsLogin" || state == "Starting" || state == "NoState" || state == "Stopped" -> "Starting Tailscale…"
+            state == "NotRunning" -> "Tailscale isn't running. Tap Turn off, then Turn on to restart it."
             state == "NeedsMachineAuth" -> "Waiting for approval in your Tailscale admin console."
             state == "Running" -> "✓ On, as “${st.optString("name")}” (${st.optString("user")}). Your computer can reach this remote while it's sharing."
             state == "Error" -> "Problem: ${st.optString("error")}"

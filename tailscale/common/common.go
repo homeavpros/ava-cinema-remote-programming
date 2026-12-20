@@ -38,8 +38,9 @@ type Status struct {
 }
 
 type Node struct {
-	mu      sync.Mutex
-	srv     *tsnet.Server
+	mu       sync.Mutex
+	starting bool
+	srv      *tsnet.Server
 	lc      *local.Client
 	lastErr string
 	asked   time.Time
@@ -51,12 +52,16 @@ func init() {
 }
 
 // Start brings the node up. dir keeps the login so it survives restarts.
+// The lock isn't held while Tailscale starts, so Status() never waits on it.
 func (n *Node) Start(dir, hostname string) error {
 	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.srv != nil {
+	if n.srv != nil || n.starting {
+		n.mu.Unlock()
 		return nil
 	}
+	n.starting = true
+	n.mu.Unlock()
+	defer func() { n.mu.Lock(); n.starting = false; n.mu.Unlock() }()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -67,16 +72,22 @@ func (n *Node) Start(dir, hostname string) error {
 		UserLogf: func(string, ...any) {},
 	}
 	if err := s.Start(); err != nil {
+		n.mu.Lock()
 		n.lastErr = err.Error()
+		n.mu.Unlock()
 		return err
 	}
 	lc, err := s.LocalClient()
 	if err != nil {
 		s.Close()
+		n.mu.Lock()
 		n.lastErr = err.Error()
+		n.mu.Unlock()
 		return err
 	}
+	n.mu.Lock()
 	n.srv, n.lc = s, lc
+	n.mu.Unlock()
 	return nil
 }
 
@@ -122,6 +133,12 @@ func (n *Node) Status() Status {
 	if lc == nil {
 		if lastErr != "" {
 			return Status{State: "Error", Error: lastErr}
+		}
+		n.mu.Lock()
+		starting := n.starting
+		n.mu.Unlock()
+		if starting {
+			return Status{State: "Starting"}
 		}
 		return Status{State: "Stopped"}
 	}

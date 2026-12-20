@@ -4,7 +4,10 @@ package tsmobile
 import (
 	"encoding/json"
 	"net"
+	"os"
+	"runtime/debug"
 	"sync"
+	"time"
 
 	"tailscale.com/net/netmon"
 
@@ -109,3 +112,32 @@ func Stop() {
 func Login() error      { return node.Login() }
 func Logout() error     { return node.Logout() }
 func Status() string    { return node.StatusJSON() }
+
+// StartInBackground starts Tailscale without blocking, writes the status as JSON
+// to statusPath every 2 seconds, and saves any crash report to crashPath.
+// The Android app runs this in its own process, so a crash can't close the app.
+func StartInBackground(dir, hostname string, localPort int, statusPath, crashPath string) {
+	if f, err := os.OpenFile(crashPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+		debug.SetCrashOutput(f, debug.CrashOptions{})
+	}
+	go func() {
+		if err := Start(dir, hostname, localPort); err != nil {
+			writeStatus(statusPath, `{"state":"Error","error":`+quote(err.Error())+`}`)
+		}
+	}()
+	go func() {
+		for {
+			writeStatus(statusPath, Status())
+			time.Sleep(2 * time.Second)
+		}
+	}()
+}
+
+func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+func writeStatus(path, js string) {
+	tmp := path + ".tmp"
+	if os.WriteFile(tmp, []byte(js), 0o600) == nil {
+		os.Rename(tmp, path)
+	}
+}

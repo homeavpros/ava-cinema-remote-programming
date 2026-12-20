@@ -32,6 +32,11 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <service
+            android:name=".TailscaleService"
+            android:exported="false"
+            android:process=":ts" />
+
         <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
