@@ -171,9 +171,12 @@ function renderRelay(r) {
   text.innerHTML = "";
   const dot = document.createElement("span");
   dot.className = "dot " + (r.reachable ? "green" : "red");
-  text.append(dot, document.createTextNode(r.reachable
-    ? "  Relay is set up. Remotes you’ve opened here at home appear under Devices from anywhere while sharing."
-    : "  Can’t reach the relay right now. Check the address or your internet connection."));
+  const healthy = r.reachable && r.linking !== false;
+  dot.className = "dot " + (healthy ? "green" : "red");
+  text.append(dot, document.createTextNode(
+    !r.reachable ? "  Can’t reach the relay right now. Check the address or your internet connection."
+    : r.linking === false ? "  The relay is online, but its connection part (Cloudflare Durable Objects) isn’t working, so remotes can’t connect. Redeploy the relay, or ask for help."
+    : "  Relay is set up. Remotes appear under Devices from anywhere while the companion app is sharing."));
   for (const rem of r.remotes || []) {
     const li = document.createElement("li");
     li.innerHTML = '<span class="dot"></span><span class="addr"></span><span class="state"></span>';

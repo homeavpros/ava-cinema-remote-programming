@@ -514,12 +514,44 @@ function randomToken(n) {
   return s;
 }
 
-let relayCheckCache = { url: "", at: 0, ok: false };
+let relayCheckCache = { url: "", at: 0, ok: false, linking: null };
 async function checkRelayCached(url) {
-  if (relayCheckCache.url === url && Date.now() - relayCheckCache.at < 30000) return relayCheckCache.ok;
+  if (relayCheckCache.url === url && Date.now() - relayCheckCache.at < 30000) return relayCheckCache;
   const ok = await checkRelay(url);
-  relayCheckCache = { url, at: Date.now(), ok };
-  return ok;
+  const linking = ok ? await checkRelayLinking(url) : null;
+  relayCheckCache = { url, at: Date.now(), ok, linking };
+  return relayCheckCache;
+}
+
+// The relay's front page can load even if the part that links connections
+// (Durable Objects) isn't working. Test it in a throwaway room: connect as a
+// "remote", then as a "viewer", and check the relay tells the remote to open.
+function checkRelayLinking(url) {
+  return new Promise((resolve) => {
+    let remote, viewer, done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      try { remote?.close(); } catch {}
+      try { viewer?.close(); } catch {}
+      resolve(v);
+    };
+    const t = setTimeout(() => finish(false), 12000);
+    try {
+      const base = url.replace(/^http/, "ws").replace(/\/+$/, "");
+      const room = Array.from({ length: 32 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
+      remote = new WebSocket(`${base}/ws?room=${room}&role=remote`);
+      remote.onerror = () => finish(false);
+      remote.onopen = () => {
+        viewer = new WebSocket(`${base}/ws?room=${room}&role=viewer&conn=${randomToken(16)}`);
+        viewer.onerror = () => {};
+      };
+      remote.onmessage = (e) => {
+        try { if (JSON.parse(String(e.data)).type === "open") finish(true); } catch {}
+      };
+    } catch { finish(false); }
+  });
 }
 
 async function checkRelay(url) {
@@ -625,7 +657,7 @@ function probeCompanion(address) {
     };
     // Through the relay the first connection can take a while (internet + encryption setup)
     const timer = setTimeout(() => {
-      if (!hello) t.lastError = "took too long to answer";
+      if (!hello) t.lastError = t.relayRoom ? "isn't connected to the relay (no answer)" : "took too long to answer";
       finish(hello ? { ...hello, displays: null } : null);
     }, t.relayRoom ? 12000 : 4000);
     sock.on("error", (e) => { t.lastError = e?.message || "connection failed"; finish(null); });
@@ -992,7 +1024,7 @@ const server = createServer(async (req, res) => {
             return sendJson(res, 400, { error: "The relay address must start with https://" });
           }
           if (!(await checkRelay(u))) return sendJson(res, 400, { error: "Couldn't reach a relay at that address. Check it and try again." });
-          relayCheckCache = { url: u, at: Date.now(), ok: true };
+          relayCheckCache = { url: "", at: 0, ok: false, linking: null };
         }
         await writeFile(relaySettingsFile(), JSON.stringify({ url: u }, null, 2));
         probeRelayRemotes();
@@ -1009,7 +1041,8 @@ const server = createServer(async (req, res) => {
           reason: live ? "" : why ? (/isn't connected/.test(why) ? "The remote isn't connected to the relay" : `The remote ${why.replace(/\.$/, "")}`) : "",
         };
       });
-      return sendJson(res, 200, { url: u, reachable: u ? await checkRelayCached(u) : null, remotes });
+      const chk = u ? await checkRelayCached(u) : null;
+      return sendJson(res, 200, { url: u, reachable: chk ? chk.ok : null, linking: chk ? chk.linking : null, remotes });
     }
     if (req.method === "GET" && url.pathname === "/api/update") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });

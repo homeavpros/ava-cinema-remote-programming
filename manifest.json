@@ -1,11 +1,11 @@
 {
-  "version": "2.10.4",
+  "version": "2.10.5",
   "minShell": "2.2.0",
-  "notes": "Gives paired remotes the relay address automatically",
+  "notes": "Checks that the relay can actually link connections",
   "files": {
-    "server.js": "ecb78162e5c28613231fbafb0750fcc29f9443adb540ac161d366dac5fcc18a1",
-    "package.json": "806829190ecf8e29901883524503914cfd3bc3052aa4fc02339af27ec9b25b4f",
-    "public/app.js": "6ce3be2710e8896e8bfce6a95d70bee1b7344d6d17a70961e51384c2dac9e7f0",
+    "server.js": "c2e7b83d2e7b16587657058eeae15eb99156500f1b7f35cbebb39e8258e29138",
+    "package.json": "0d6969c3c19e915ef1b7671d5f8ebd16e90c7f16fc0a20998ec7c174b4f11967",
+    "public/app.js": "fd74939b57b6553c91703b64d1a544eec58e807709da82da9070f0fd8af3a9b8",
     "public/index.html": "7153c57b7bbcffb95ceaa9e650103ce4b3a208321c3998e9b52623b396c93197",
     "public/style.css": "5663d14285ebf9d28c56008e28680116fab1d183e38bbd640a60f568ce905fee"
   }
