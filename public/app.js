@@ -239,26 +239,13 @@ class ScreenView {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.overlay = document.createElement("div");
     this.overlay.className = "overlay";
-    this.deviceKey = (deviceKey || serial).replace(/[^\w.-]/g, "_");
-    this.loadView();
-    const tools = document.createElement("div");
-    tools.className = "screenTools";
-    const rotBtn = document.createElement("button");
-    rotBtn.title = "Rotate";
-    rotBtn.setAttribute("aria-label", "Rotate this screen");
-    rotBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
-    rotBtn.onclick = () => this.setView((this.rotation + 90) % 360, this.mirror);
-    const flipBtn = document.createElement("button");
-    flipBtn.title = "Flip";
-    flipBtn.setAttribute("aria-label", "Flip this screen");
-    flipBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7L3 12l5 5V7z"/><path d="M16 7l5 5-5 5V7z"/></svg>';
-    flipBtn.onclick = () => this.setView(this.rotation, !this.mirror);
-    tools.append(rotBtn, flipBtn);
-
+    // The keypad panel is mounted upside down, so second screens are shown turned 180°
+    this.rotation = display === 0 ? 0 : 180;
+    this.mirror = false;
     this.notice = document.createElement("div");
     this.notice.className = "screenNotice";
     this.notice.hidden = true;
-    this.el.append(this.canvas, this.overlay, this.notice, tools);
+    this.el.append(this.canvas, this.overlay, this.notice);
     this.showOverlay("Connecting…");
     this.bindInput();
   }
@@ -465,27 +452,6 @@ class ScreenView {
       w: sw,
       h: sh,
     };
-  }
-
-  // ----- rotate / flip, remembered per device screen -----
-  get viewKey() { return `view:${this.deviceKey}:${this.display}`; }
-
-  loadView() {
-    let v = {};
-    try { v = JSON.parse(localStorage.getItem(this.viewKey) || "{}"); } catch {}
-    this.rotation = [0, 90, 180, 270].includes(v.rotation) ? v.rotation : 0;
-    this.mirror = !!v.mirror;
-  }
-
-  saveView() {
-    try { localStorage.setItem(this.viewKey, JSON.stringify({ rotation: this.rotation, mirror: this.mirror })); } catch {}
-  }
-
-  setView(rotation, mirror) {
-    this.rotation = rotation;
-    this.mirror = mirror;
-    this.saveView();
-    if (this.raw && this.srcW) this.paint(this.raw, this.srcW, this.srcH); // show it right away
   }
 
   bindInput() {

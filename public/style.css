@@ -178,18 +178,6 @@ details.alt summary:hover { color: var(--text); }
 }
 .screen { display: block; touch-action: none; cursor: pointer; outline: none; }
 .screenWrap:focus-within { box-shadow: 0 0 0 2px var(--accent), 0 18px 48px rgba(0,0,0,.5); }
-.screenTools {
-  position: absolute; top: 8px; right: 8px; z-index: 4; display: flex; gap: 6px;
-  opacity: 0; transition: opacity .15s;
-}
-.screenWrap:hover .screenTools, .screenTools:focus-within { opacity: 1; }
-.screenTools button {
-  width: 32px; height: 32px; display: grid; place-items: center; border-radius: 9px;
-  border: 1px solid rgba(255,255,255,.18); background: rgba(11,12,15,.72); color: #fff;
-  backdrop-filter: blur(6px);
-}
-.screenTools button:hover { background: rgba(110,123,255,.85); }
-.screenTools svg { width: 17px; height: 17px; }
 .screenNotice {
   position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2;
   padding: 7px 10px; border-radius: 9px; font-size: 12px; line-height: 1.35;
