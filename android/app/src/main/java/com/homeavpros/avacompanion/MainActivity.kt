@@ -222,9 +222,7 @@ class MainActivity : Activity() {
             "4.  Tap Allow when Android asks, then come back to this app.",
             14f, muted
         ).apply { setLineSpacing(dp(4).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) })
-        accessButton = button("Open Accessibility settings") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        accessButton = button("Open Accessibility settings") { openAccessibilitySettings() }
         accCard.addView(accessButton)
         acc.addView(accCard)
         val restrictedCard = card()
@@ -334,6 +332,19 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         }
+    }
+
+    /** Open Accessibility settings, trying the service's own page first, then the list, then all settings. */
+    private fun openAccessibilitySettings() {
+        val tries = listOf(
+            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        for (i in tries) {
+            try { startActivity(i); return } catch (_: Exception) {}
+        }
+        AppState.lastError = "Couldn't open Settings. Open it yourself: Settings → Accessibility → AVA Remote Companion."
+        refresh()
     }
 
     private fun makeAddCode() {
