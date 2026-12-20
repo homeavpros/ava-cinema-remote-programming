@@ -559,6 +559,54 @@ async function probeRelayRemotes() {
   }
 }
 setInterval(probeRelayRemotes, 8000);
+
+// At home: give paired companions the relay address in the background, so the
+// remote is ready for "away from home" without any extra steps.
+const relayConfigured = new Map(); // companion id -> { url, at }
+function configureCompanion(c, url, token) {
+  return new Promise((resolve) => {
+    let buf = Buffer.alloc(0), done = false;
+    const sock = connectCompanion(c);
+    const finish = (ok) => { if (done) return; done = true; clearTimeout(timer); sock.destroy(); resolve(ok); };
+    const timer = setTimeout(() => finish(false), 8000);
+    const send = (obj) => {
+      const body = Buffer.from(JSON.stringify(obj));
+      const head = Buffer.alloc(5);
+      head[0] = 1;
+      head.writeUInt32BE(body.length, 1);
+      sock.write(Buffer.concat([head, body]));
+    };
+    sock.on("error", () => finish(false));
+    sock.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 5) {
+        const len = buf.readUInt32BE(1);
+        if (buf.length < 5 + len) break;
+        const type = buf[0];
+        const payload = buf.subarray(5, 5 + len);
+        buf = buf.subarray(5 + len);
+        if (type !== 1) continue;
+        let msg;
+        try { msg = JSON.parse(payload.toString()); } catch { continue; }
+        if (msg.type === "hello") send({ type: "auth", token, pin: "", display: -1, relay: url });
+        else if (msg.type === "configured") finish(true);
+        else if (msg.type === "authfail") finish(false);
+      }
+    });
+  });
+}
+setInterval(async () => {
+  const url = relayUrl();
+  if (!url) return;
+  const tokens = loadTokens();
+  for (const c of liveCompanions()) {
+    if (c.relayRoom || c.viaAddress || !tokens[c.id]) continue; // only paired remotes on this Wi-Fi
+    const prev = relayConfigured.get(c.id);
+    if (prev && prev.url === url && Date.now() - prev.at < 10 * 60 * 1000) continue;
+    if ([...activeBySerial.keys()].some((k) => k.startsWith("companion:" + c.id))) continue; // being viewed
+    if (await configureCompanion(c, url, tokens[c.id])) relayConfigured.set(c.id, { url, at: Date.now() });
+  }
+}, 20000);
 setTimeout(probeRelayRemotes, 2000);
 
 // Connect, read "hello", ask for "info", then hang up
@@ -664,7 +712,8 @@ class CompanionSession {
   }
 
   auth(pin = "") {
-    this.sendToRemote({ type: "auth", token: loadTokens()[this.companion.id] || "", pin, display: this.displayId });
+    const relay = this.companion.relayRoom ? "" : relayUrl(); // hand over the relay address at home
+    this.sendToRemote({ type: "auth", token: loadTokens()[this.companion.id] || "", pin, display: this.displayId, ...(relay ? { relay } : {}) });
   }
 
   async start() {

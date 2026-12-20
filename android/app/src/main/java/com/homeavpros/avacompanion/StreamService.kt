@@ -263,7 +263,16 @@ class StreamService : Service() {
                             .put("reason", if (pin.isEmpty()) "pin" else "wrong-pin"))
                         continue
                     }
+                    // A paired computer can pass along its relay address with any connection
+                    val relay = msg.optString("relay")
+                    if (relay.isNotEmpty()) RelayClient.setRelayUrl(this, relay)
                     val display = msg.optInt("display", 0)
+                    if (display == -1) {
+                        // Background setup only (no screen), e.g. giving us the relay address
+                        if (newToken != null) sendJson(out, JSONObject().put("type", "token").put("token", newToken))
+                        sendJson(out, JSONObject().put("type", "configured"))
+                        return
+                    }
                     if (display != 0) {
                         if (newToken != null) sendJson(out, JSONObject().put("type", "token").put("token", newToken))
                         socket.soTimeout = 0

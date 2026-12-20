@@ -1,10 +1,10 @@
 {
-  "version": "2.10.3",
+  "version": "2.10.4",
   "minShell": "2.2.0",
-  "notes": "Only the main screen asks for the PIN; the keypad uses the same pairing",
+  "notes": "Gives paired remotes the relay address automatically",
   "files": {
-    "server.js": "6078dd4aa09f9c79229eec45c8826933b8175aa649dbbcbf6b19b5f65ba93d11",
-    "package.json": "04eeddbaa4c3aebad19ea8d03eecf726a7f5b9d6659d1519a2f33a98a8fe7c94",
+    "server.js": "ecb78162e5c28613231fbafb0750fcc29f9443adb540ac161d366dac5fcc18a1",
+    "package.json": "806829190ecf8e29901883524503914cfd3bc3052aa4fc02339af27ec9b25b4f",
     "public/app.js": "6ce3be2710e8896e8bfce6a95d70bee1b7344d6d17a70961e51384c2dac9e7f0",
     "public/index.html": "7153c57b7bbcffb95ceaa9e650103ce4b3a208321c3998e9b52623b396c93197",
     "public/style.css": "5663d14285ebf9d28c56008e28680116fab1d183e38bbd640a60f568ce905fee"

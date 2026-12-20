@@ -20,6 +20,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -42,6 +43,8 @@ class MainActivity : Activity() {
     private lateinit var updateStatus: TextView
     private lateinit var screensText: TextView
     private lateinit var keysText: TextView
+    private lateinit var relayInput: EditText
+    private lateinit var relayStatus: TextView
     private lateinit var updateButton: Button
 
     private val bg = Color.parseColor("#0B0C0F")
@@ -128,6 +131,38 @@ class MainActivity : Activity() {
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
         column.addView(card3)
 
+        // Away from home (relay)
+        val cardRelay = card()
+        cardRelay.addView(label("Away from home", 16f, cText, bold = true))
+        relayStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(8)) }
+        cardRelay.addView(relayStatus)
+        relayInput = EditText(this).apply {
+            hint = "ava-remote-relay.yourname.workers.dev"
+            setHintTextColor(Color.parseColor("#6D717C"))
+            setTextColor(cText)
+            textSize = 15f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            background = GradientDrawable().apply { setColor(bg); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+            setText(RelayClient.relayUrl(this@MainActivity)?.removePrefix("https://") ?: "")
+        }
+        cardRelay.addView(relayInput)
+        cardRelay.addView(button("Save relay address", primary = false) {
+            var u = relayInput.text.toString().trim().trimEnd('/')
+            if (u.isEmpty()) {
+                RelayClient.clear(this)
+            } else {
+                if (!u.startsWith("http")) u = "https://$u"
+                if (!u.startsWith("https://")) { AppState.lastError = "The relay address must start with https://"; refresh(); return@button }
+                RelayClient.setRelayUrl(this, u)
+                AppState.lastError = null
+            }
+            refresh()
+        })
+        column.addView(cardRelay)
+
         // Updates
         val card4 = card()
         card4.addView(label("Updates", 16f, cText, bold = true))
@@ -213,6 +248,13 @@ class MainActivity : Activity() {
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 
+        val relayUrl = RelayClient.relayUrl(this)
+        relayStatus.text = when {
+            relayUrl == null -> "Lets your computer reach this remote from anywhere through your relay. Your computer sets this up automatically when it's on the same Wi-Fi, or type the relay address here."
+            !AppState.sharing -> "Relay saved. It connects while sharing (tap Start above)."
+            else -> "Relay: ${RelayClient.state}"
+        }
+        relayStatus.setTextColor(if (AppState.sharing && RelayClient.state == "Connected") green else muted)
         keysText.text = if (AppState.recentKeys.isEmpty()) {
             if (isAccessibilityOn()) "(nothing yet)" else "Turn on control above first."
         } else AppState.recentKeys.joinToString("\n")
