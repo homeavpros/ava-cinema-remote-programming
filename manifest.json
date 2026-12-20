@@ -1,12 +1,12 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "minShell": "2.2.0",
-  "notes": "Updates now come from homeavpros",
+  "notes": "Update button, keeps the remote awake, keypad status messages, screen names removed",
   "files": {
-    "server.js": "dd6d6584d9b8bae9a92b3d37b36057cf97a26bdbf5e6878f62bbb7ba64d97198",
-    "package.json": "e075a440f1e152c1a371d6b34afa31bf5aa4493822d9f05ca27b16be577992ef",
-    "public/app.js": "7ea31e9cce31b8adf5edfbc4846503a7a5b1a99e27f7946e216f6162c23c7589",
-    "public/index.html": "997e13685e410c4085e7c3f58a229a77ee4f3efecab9c45bb3c20972dbd06b37",
-    "public/style.css": "62cfac19dcbb328c04c7cb76c5e3f079f84f897983a40bcb553f81cbc4980877"
+    "server.js": "eda4ea7abb49e670c798d9863dfea4ba0e36f6837281b13a32fe4e142b903990",
+    "package.json": "ffa66761ebe3ef58f44fed88b18b13595f7e095c3dfb8fb176efba676a28d3d3",
+    "public/app.js": "a95eadb06ef2cbdb1ca3797e0f0baadf93d417576144a2f28edb525688b75c35",
+    "public/index.html": "7f3f9fcc40164a4d61dd45a11590fbaf39fa800f581d6dbdb1375ae044d178b6",
+    "public/style.css": "21eef7adc7e7edcfec3412f3b26fcb7488e4b71235e9832e344a6567df317d36"
   }
 }

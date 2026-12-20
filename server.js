@@ -11,6 +11,8 @@ import { spawn, execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { mkdir, writeFile, rm, rename } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -198,13 +200,27 @@ class Session {
       "clipboard_autosync=false",
       "cleanup=true",
     ];
+    if (this.displayId === 0) {
+      // Keep the remote awake while it's being controlled. Only the main-screen
+      // session changes these settings; they're put back when it stops.
+      serverArgs.push("stay_awake=true", "screen_off_timeout=2147483647", "power_on=true");
+    }
     this.proc = spawn(ADB, [
       "-s", s, "shell",
       `CLASSPATH=${SCRCPY_REMOTE}`, "app_process", "/", "com.genymobile.scrcpy.Server",
       SCRCPY_VERSION, ...serverArgs,
     ], { windowsHide: true });
-    this.proc.stdout.on("data", (d) => process.stdout.write(`[device] ${d}`));
-    this.proc.stderr.on("data", (d) => process.stderr.write(`[device] ${d}`));
+    const onDeviceLog = (d) => {
+      const text = d.toString();
+      process.stdout.write(`[device ${this.displayId}] ${text}`);
+      // Show warnings from the device on this screen's view (e.g. why taps don't work)
+      for (const line of text.split(/\r?\n/)) {
+        const m = line.match(/\b(WARN|ERROR):\s*(.+)$/);
+        if (m && !/Failed to inject.*\bACTION_HOVER\b/.test(line)) this.sendJson({ type: "notice", level: m[1], text: m[2].trim() });
+      }
+    };
+    this.proc.stdout.on("data", onDeviceLog);
+    this.proc.stderr.on("data", onDeviceLog);
     this.proc.on("exit", (code) => {
       if (!this.closed) {
         this.sendJson({ type: "error", text: `Screen capture stopped on the device (exit code ${code}). Check the server window for details.` });
@@ -240,6 +256,9 @@ class Session {
     const codecId = meta.readUInt32BE(0);
     if (codecId !== 0x68323634) throw new Error("Unexpected video codec from device");
     this.sendJson({ type: "ready", deviceName, width: meta.readUInt32BE(4), height: meta.readUInt32BE(8) });
+    // Gentle "wake up" key every 20 s: does nothing while the screen is on,
+    // but counts as activity so the screen doesn't time out or sleep.
+    this.wakeTimer = setInterval(() => this.handleInput({ type: "key", keycode: 224 }), 20000);
     this.log(`mirroring "${deviceName}"`);
 
     // Video packets: 12-byte header (flags+pts u64, size u32) then data.
@@ -344,6 +363,7 @@ class Session {
   close() {
     if (this.closed) return;
     this.closed = true;
+    clearInterval(this.wakeTimer);
     try { this.video?.destroy(); } catch {}
     try { this.control?.destroy(); } catch {}
     try { this.proc?.kill(); } catch {}
@@ -364,6 +384,83 @@ function clampInt(v, min, max, fallback) {
 function toI16Fixed(f) {
   const v = Math.round(Math.max(-1, Math.min(1, f)) * 0x8000);
   return Math.max(-0x8000, Math.min(0x7fff, v));
+}
+
+// ---------- app updates ("Update now") ----------
+// Same format the app shell uses: manifest.json + files, verified by SHA-256,
+// stored in <userData>/live and used from the next start.
+
+let electron = null;
+if (process.versions.electron) {
+  try { electron = await import("electron"); } catch {}
+}
+const UPDATE_BASE = process.env.RM_UPDATE_BASE || "https://raw.githubusercontent.com/homeavpros/ava-cinema-remote-programming/main/";
+const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+const doFetch = (url) => (electron?.net?.fetch ? electron.net.fetch(url, { cache: "no-store" }) : fetch(url, { cache: "no-store" }));
+
+function newerVersion(a, b) {
+  const pa = String(a).split(".").map(Number), pb = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+
+let manifestCache = { at: 0, data: null };
+async function remoteManifest(force = false) {
+  if (!force && manifestCache.data && Date.now() - manifestCache.at < 60000) return manifestCache.data;
+  const res = await doFetch(UPDATE_BASE + "manifest.json?t=" + Date.now());
+  if (!res.ok) throw new Error(`Update check failed (HTTP ${res.status})`);
+  manifestCache = { at: Date.now(), data: await res.json() };
+  return manifestCache.data;
+}
+
+const liveDir = () => path.join(electron.app.getPath("userData"), "live");
+
+async function liveVersion() {
+  try { return JSON.parse(await readFile(path.join(liveDir(), "manifest.json"), "utf8")).version; } catch { return null; }
+}
+
+async function updateStatus() {
+  if (!electron?.app) return { current: APP_VERSION, available: null };
+  const m = await remoteManifest();
+  const installerVersion = electron.app.getVersion();
+  const available = newerVersion(m.version, APP_VERSION) ? m.version : null;
+  return {
+    current: APP_VERSION,
+    available,
+    notes: available ? m.notes || "" : "",
+    needsInstaller: !!(available && m.minShell && newerVersion(m.minShell, installerVersion)),
+    ready: !!(available && (await liveVersion()) === m.version),
+  };
+}
+
+async function downloadUpdate(m) {
+  const staging = liveDir() + "-btn-" + Date.now();
+  await rm(staging, { recursive: true, force: true });
+  for (const [file, hash] of Object.entries(m.files)) {
+    if (typeof file !== "string" || path.isAbsolute(file) || file.split(/[\\/]/).includes("..")) throw new Error("Bad file in update");
+    const r = await doFetch(UPDATE_BASE + file + "?v=" + m.version);
+    if (!r.ok) throw new Error(`Download failed for ${file}`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (sha256(buf) !== hash) throw new Error(`Checksum mismatch for ${file}`);
+    await mkdir(path.dirname(path.join(staging, file)), { recursive: true });
+    await writeFile(path.join(staging, file), buf);
+  }
+  await writeFile(path.join(staging, "manifest.json"), JSON.stringify(m, null, 2));
+  await rm(liveDir(), { recursive: true, force: true });
+  await rename(staging, liveDir());
+}
+
+async function applyUpdateAndRestart() {
+  const m = await remoteManifest(true);
+  if (!newerVersion(m.version, APP_VERSION)) throw new Error("You already have the latest version.");
+  if (m.minShell && newerVersion(m.minShell, electron.app.getVersion())) throw new Error("This update needs the new installer.");
+  if ((await liveVersion()) !== m.version) await downloadUpdate(m);
+  setTimeout(() => {
+    stopAllSessions();
+    electron.app.relaunch();
+    electron.app.exit(0);
+  }, 400);
+  return m.version;
 }
 
 // ---------- HTTP: page + small JSON API ----------
@@ -401,6 +498,16 @@ const server = createServer(async (req, res) => {
       res.writeHead(204);
       res.end();
       return;
+    }
+    if (req.method === "GET" && url.pathname === "/api/update") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      return sendJson(res, 200, await updateStatus());
+    }
+    if (req.method === "POST" && url.pathname === "/api/update") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      if (!electron?.app) return sendJson(res, 400, { error: "Updates work in the desktop app only." });
+      const version = await applyUpdateAndRestart();
+      return sendJson(res, 200, { restarting: true, version });
     }
     if (req.method === "GET" && url.pathname === "/api/info") {
       return sendJson(res, 200, { version: APP_VERSION });

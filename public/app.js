@@ -156,6 +156,43 @@ $("pairForm").onsubmit = (e) => {
 
 setInterval(() => { if (!setupEl.hidden) refreshDevices(); }, 4000);
 refreshDevices();
+// ---------- "Update now" ----------
+
+async function checkUpdate() {
+  try {
+    const u = await api("/api/update");
+    const bar = $("updateBar");
+    if (!u.available) { bar.hidden = true; document.body.classList.remove("hasUpdate"); return; }
+    $("updateText").textContent = u.needsInstaller
+      ? `Version ${u.available} is available. It needs the new installer.`
+      : `Version ${u.available} is available${u.notes ? ": " + u.notes : "."}`;
+    $("updateBtn").hidden = !!u.needsInstaller;
+    $("updateBtn").disabled = false;
+    $("updateBtn").textContent = u.ready ? "Restart to update" : "Update now";
+    bar.hidden = false;
+    document.body.classList.add("hasUpdate");
+    layoutScreens();
+  } catch {}
+}
+
+$("updateBtn").onclick = async () => {
+  const btn = $("updateBtn");
+  btn.disabled = true;
+  btn.textContent = "Updating…";
+  try {
+    const { version } = await api("/api/update", {});
+    $("updateText").textContent = `Installing version ${version} and restarting…`;
+    btn.hidden = true;
+  } catch (e) {
+    $("updateText").textContent = e.message;
+    btn.disabled = false;
+    btn.textContent = "Try again";
+  }
+};
+
+checkUpdate();
+setInterval(checkUpdate, 30 * 60 * 1000);
+
 api("/api/info").then(({ version }) => { if (version) $("appVersion").textContent = `Version ${version} · `; }).catch(() => {});
 
 // ---------- one live view per screen ----------
@@ -190,9 +227,6 @@ class ScreenView {
 
     this.el = document.createElement("div");
     this.el.className = "screenWrap";
-    const tag = document.createElement("div");
-    tag.className = "screenTag";
-    tag.textContent = label;
     this.canvas = document.createElement("canvas");
     this.canvas.className = "screen";
     this.canvas.tabIndex = 0;
@@ -205,7 +239,10 @@ class ScreenView {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.overlay = document.createElement("div");
     this.overlay.className = "overlay";
-    this.el.append(tag, this.canvas, this.overlay);
+    this.notice = document.createElement("div");
+    this.notice.className = "screenNotice";
+    this.notice.hidden = true;
+    this.el.append(this.canvas, this.overlay, this.notice);
     this.showOverlay("Connecting…");
     this.bindInput();
   }
@@ -237,6 +274,10 @@ class ScreenView {
           if (this === views[0]) $("deviceName").textContent = msg.deviceName || "";
           this.showOverlay("Waiting for video…");
         } else if (msg.type === "error") this.showOverlay(msg.text, true);
+        else if (msg.type === "notice") {
+          this.notice.textContent = msg.text;
+          this.notice.hidden = false;
+        }
         return;
       }
       try { this.handleVideo(e.data); } catch (err) { console.warn(err); }
@@ -417,6 +458,9 @@ async function startMirror(serial, model) {
   }
   setupEl.hidden = true;
   mirrorEl.hidden = false;
+  document.body.classList.add("liveView");
+  // Show the update banner inside the live layout (between the top bar and the screens)
+  $("mirror").insertBefore($("updateBar"), $("stage"));
   $("disconnectBtn").hidden = false;
   $("deviceName").textContent = model || serial;
   const screens = $("screens");
@@ -449,6 +493,8 @@ function stopMirror() {
   $("screens").innerHTML = "";
   mirrorEl.hidden = true;
   setupEl.hidden = false;
+  document.body.classList.remove("liveView");
+  document.body.prepend($("updateBar"));
   $("disconnectBtn").hidden = true;
   $("deviceName").textContent = "";
   refreshDevices();

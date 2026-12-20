@@ -56,6 +56,20 @@ input {
 input::placeholder { color: var(--text-3); }
 input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
+/* ---------- update bar ---------- */
+.updateBar {
+  position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 50;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 14px; border-radius: 12px; font-size: 13px;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+}
+.updateBar .dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); flex: none; }
+.btn.small { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; white-space: nowrap; flex: none; }
+#updateText { min-width: 0; }
+body.hasUpdate .setupInner { padding-top: 76px; }
+#mirror .updateBar { position: static; transform: none; margin: 10px auto 0; flex: none; box-shadow: none; }
+
 /* ---------- setup page ---------- */
 #setup { min-height: 100%; overflow-y: auto; }
 .setupInner { max-width: 520px; margin: 0 auto; padding: 40px 20px 28px; }
@@ -157,11 +171,10 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 }
 .screen { display: block; touch-action: none; cursor: pointer; outline: none; }
 .screenWrap:focus-within { box-shadow: 0 0 0 2px var(--accent), 0 18px 48px rgba(0,0,0,.5); }
-.screenTag {
-  position: absolute; left: 10px; top: 10px; z-index: 2; pointer-events: none;
-  padding: 3px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
-  background: rgba(0,0,0,.55); color: #fff; backdrop-filter: blur(6px);
-  opacity: .85;
+.screenNotice {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2;
+  padding: 7px 10px; border-radius: 9px; font-size: 12px; line-height: 1.35;
+  background: rgba(20,21,25,.92); border: 1px solid rgba(245,181,68,.4); color: var(--amber);
 }
 .overlay {
   position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 12px;
