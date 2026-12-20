@@ -1,10 +1,10 @@
 {
-  "version": "3.5.1",
+  "version": "3.6.0",
   "minShell": "2.2.0",
-  "notes": "Keypad centered under the main screen",
+  "notes": "PIN is forgotten after 10 minutes without connecting",
   "files": {
-    "server.js": "ceb758163f36a72b7a665bd72d4635659b96ac6177fe5a415e3e668cd584b09c",
-    "package.json": "5b79b64d629e43439d051eaaee7e6d7791bb4c81bb32a4f8a2ce874dfe346170",
+    "server.js": "1f5d32c5e0635821001eececa115156d03731c1a8845bc6682361b5d04725659",
+    "package.json": "0cf068ca7b315a99b236ea56dd037af036d443f58c5469ec67d16a4c5b71a5d2",
     "public/app.js": "fdcde45925b89b230ba4743d241e4da4651ad87656657531b6043d4454fcf620",
     "public/index.html": "4d6b3522c9ba0194e5b1d5cd8ab69c3988400b2ee27ec1b2f073c66835f06380",
     "public/style.css": "62ba9dcf83ec9ab49fb271e07c216734f859690845ddc5f1b289bb1037ea5469"

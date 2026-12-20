@@ -10,7 +10,7 @@
 import { spawn, execFile } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdir, writeFile, rm, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import net from "node:net";
@@ -670,7 +670,8 @@ function pairWithPin(c, pin) {
 setInterval(async () => {
   const url = relayUrl();
   if (!url) return;
-  const tokens = loadTokens();
+  const tokens = {};
+  for (const id of Object.keys(loadTokens())) { const t = validToken(id); if (t) tokens[id] = t; }
   for (const c of liveCompanions()) {
     if (c.relayRoom || c.viaAddress || !tokens[c.id]) continue; // only paired remotes on this Wi-Fi
     const prev = relayConfigured.get(c.id);
@@ -763,7 +764,41 @@ async function saveToken(id, token) {
   const all = loadTokens();
   all[id] = token;
   await writeFile(tokenFile(), JSON.stringify(all, null, 2));
+  markUsed(id);
 }
+
+// A saved pairing is forgotten after 10 minutes without being connected to that remote,
+// so the PIN has to be entered again.
+const PAIRING_IDLE_MS = 10 * 60 * 1000;
+const usedFile = () => path.join(path.dirname(tokenFile()), electron?.app ? "pairing-last-used.json" : ".ava-remote-pairing-last-used.json");
+function loadUsed() {
+  try { return JSON.parse(readFileSync(usedFile(), "utf8")); } catch { return {}; }
+}
+function markUsed(id) {
+  const all = loadUsed();
+  all[id] = Date.now();
+  try { writeFileSync(usedFile(), JSON.stringify(all, null, 2)); } catch {}
+}
+/** The saved pairing for this remote, or "" if there's none or it has expired (then it's deleted). */
+function validToken(id) {
+  const tokens = loadTokens();
+  if (!tokens[id]) return "";
+  // (while connected, the time is refreshed every 20 seconds, so it never runs out mid-session)
+  const last = loadUsed()[id] || 0;
+  if (Date.now() - last <= PAIRING_IDLE_MS) return tokens[id];
+  forgetPairing(id);
+  return "";
+}
+function forgetPairing(id) {
+  const tokens = loadTokens();
+  const used = loadUsed();
+  delete tokens[id];
+  delete used[id];
+  try { writeFileSync(tokenFile(), JSON.stringify(tokens, null, 2)); } catch {}
+  try { writeFileSync(usedFile(), JSON.stringify(used, null, 2)); } catch {}
+}
+// Clean up expired pairings once a minute
+setInterval(() => { for (const id of Object.keys(loadTokens())) validToken(id); }, 60 * 1000).unref?.();
 
 class CompanionSession {
   constructor(ws, companion, displayId = 0) {
@@ -793,7 +828,7 @@ class CompanionSession {
 
   auth(pin = "") {
     const relay = this.companion.relayRoom ? "" : relayUrl(); // hand over the relay address at home
-    this.sendToRemote({ type: "auth", token: loadTokens()[this.companion.id] || "", pin, display: this.displayId, ...(relay ? { relay } : {}) });
+    this.sendToRemote({ type: "auth", token: validToken(this.companion.id), pin, display: this.displayId, ...(relay ? { relay } : {}) });
   }
 
   async start() {
@@ -859,9 +894,11 @@ class CompanionSession {
     else if (msg.type === "token") saveToken(this.companion.id, msg.token).catch(() => {});
     else if (msg.type === "notice") this.sendJson({ type: "notice", level: "WARN", text: String(msg.text || "") });
     else if (msg.type === "ready") {
+      this.wasReady = true;
       if (msg.token) saveToken(this.companion.id, msg.token).catch(() => {});
       this.sendJson({ type: "ready", deviceName: msg.name || this.companion.name, width: msg.width, height: msg.height });
-      if (this.displayId === 0) this.wakeTimer = setInterval(() => this.sendToRemote({ type: "key", keycode: 224 }), 20000);
+      markUsed(this.companion.id);
+      if (this.displayId === 0) this.wakeTimer = setInterval(() => { this.sendToRemote({ type: "key", keycode: 224 }); markUsed(this.companion.id); }, 20000);
       // At home: tell the companion where the relay is, so it works away from home too
       const url = relayUrl();
       if (this.displayId === 0 && url && !this.companion.relayRoom) this.sendToRemote({ type: "setRelay", url });
@@ -880,6 +917,7 @@ class CompanionSession {
   close() {
     if (this.closed) return;
     this.closed = true;
+    if (this.wasReady) markUsed(this.companion.id); // the 10 minutes start when you disconnect
     clearInterval(this.wakeTimer);
     clearTimeout(this.retryTimer);
     try { this.socket?.destroy(); } catch {}
