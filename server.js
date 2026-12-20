@@ -709,7 +709,17 @@ class CompanionSession {
 
   onMessage(msg) {
     if (msg.type === "hello") this.auth();
-    else if (msg.type === "authfail") this.sendJson({ type: "needpin", wrong: msg.reason === "wrong-pin" });
+    else if (msg.type === "authfail") {
+      if (this.displayId === 0) {
+        this.sendJson({ type: "needpin", wrong: msg.reason === "wrong-pin" });
+      } else {
+        // Second screens (the keypad) don't ask for the PIN: they wait for the main
+        // screen to pair, then use the same saved pairing.
+        this.sendJson({ type: "status", text: "Enter the PIN on the main screen…" });
+        clearTimeout(this.retryTimer);
+        this.retryTimer = setTimeout(() => { if (!this.closed) this.auth(); }, 1500);
+      }
+    }
     else if (msg.type === "token") saveToken(this.companion.id, msg.token).catch(() => {});
     else if (msg.type === "notice") this.sendJson({ type: "notice", level: "WARN", text: String(msg.text || "") });
     else if (msg.type === "ready") {
@@ -735,6 +745,7 @@ class CompanionSession {
     if (this.closed) return;
     this.closed = true;
     clearInterval(this.wakeTimer);
+    clearTimeout(this.retryTimer);
     try { this.socket?.destroy(); } catch {}
     if (this.ws.readyState === 1) this.ws.close();
   }
