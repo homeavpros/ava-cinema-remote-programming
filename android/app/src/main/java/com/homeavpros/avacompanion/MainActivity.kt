@@ -59,66 +59,80 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
 
+    // Pages: the main page, the Options menu, and the pages it opens
+    private val pages = HashMap<String, View>()
+    private var page = "main"
+    private lateinit var bottomBar: LinearLayout
+    private lateinit var accessMenuButton: Button
+    private lateinit var shareAccessHint: TextView
+
+    private fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(24), dp(20), dp(24))
+        setBackgroundColor(bg)
+    }
+
+    private fun scroll(col: View) = ScrollView(this).apply {
+        setBackgroundColor(bg)
+        isFillViewport = true
+        addView(col)
+    }
+
+    /** Top of every page opened from Options: a Back button and a title. */
+    private fun subPage(title: String, backTo: String): LinearLayout {
+        val col = column()
+        col.addView(TextView(this).apply {
+            text = "‹  Back"
+            textSize = 16f
+            setTextColor(accent)
+            setPadding(0, dp(4), dp(24), dp(12))
+            setOnClickListener { showPage(backTo) }
+        })
+        col.addView(label(title, 22f, cText, bold = true).apply { setPadding(0, 0, 0, dp(16)) })
+        return col
+    }
+
+    private fun showPage(name: String) {
+        page = name
+        for ((k, v) in pages) v.visibility = if (k == name) View.VISIBLE else View.GONE
+        bottomBar.visibility = if (name == "main") View.VISIBLE else View.GONE
+        (pages[name] as? ScrollView)?.scrollTo(0, 0)
+        refresh()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when (page) {
+            "main" -> @Suppress("DEPRECATION") super.onBackPressed()
+            "options" -> showPage("main")
+            else -> showPage("options")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = bg
         window.navigationBarColor = bg
 
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(28), dp(20), dp(28))
-            setBackgroundColor(bg)
-        }
+        // ---------- Main page ----------
+        val column = column()
         column.addView(label("AVA Remote Companion", 22f, cText, bold = true))
         column.addView(label("Lets the AVA Cinema Remote Companion Desktop app on your computer see and control this remote. No developer mode needed.", 14f, muted).apply {
             setPadding(0, dp(6), 0, dp(20))
         })
 
-        // Step 1: accessibility (once)
-        val card1 = card()
-        card1.addView(label("1 · Allow control (once)", 16f, cText, bold = true))
-        accessStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
-        card1.addView(accessStatus)
-        accessButton = button("Open Accessibility settings") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        card1.addView(accessButton)
-        restrictedHelp = label(
-            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting: the app reinstalls itself the way an app store would, then try the switch again. Or use Open app info → ⋮ → “Allow restricted settings” if your remote shows it.",
-            13f, muted
-        ).apply { setPadding(0, dp(12), 0, dp(8)) }
-        card1.addView(restrictedHelp)
-        appInfoButton = button("Open app info", primary = false) {
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-        card1.addView(appInfoButton)
-        fixButton = button("Fix restricted setting", primary = false) {
-            if (!Updater.canInstall(this)) {
-                AppState.lastError = "First allow this app to install apps (the switch on the next screen), then tap Fix again."
-                startActivity(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } else {
-                AppState.lastError = null
-                if (AppState.sharing) startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
-                Updater.reinstallAsStore(this)
-            }
-            refresh()
-        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
-        card1.addView(fixButton)
-        column.addView(card1)
-
-        // Step 2: share
+        // Share
         val card2 = card()
-        card2.addView(label("2 · Share the screen", 16f, cText, bold = true))
+        card2.addView(label("Share the screen", 16f, cText, bold = true))
         shareStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
         card2.addView(shareStatus)
         shareButton = button("Start") { toggleSharing() }
         card2.addView(shareButton)
+        shareAccessHint = label("Control is off, so the computer can only watch. Turn it on in Options → Allow control.", 13f, amber).apply {
+            setPadding(0, dp(10), 0, 0)
+            setOnClickListener { showPage("access") }
+        }
+        card2.addView(shareAccessHint)
         column.addView(card2)
 
         // PIN
@@ -133,56 +147,11 @@ class MainActivity : Activity() {
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
         column.addView(card3)
 
-        // Away from home (relay)
+        // Away from home (status only; settings are in Options)
         val cardRelay = card()
         cardRelay.addView(label("Away from home", 16f, cText, bold = true))
-        relayStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(8)) }
+        relayStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, 0) }
         cardRelay.addView(relayStatus)
-        relayInput = EditText(this).apply {
-            hint = "Built-in relay (type an address only to use a different one)"
-            setHintTextColor(Color.parseColor("#6D717C"))
-            setTextColor(cText)
-            textSize = 15f
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            background = GradientDrawable().apply { setColor(bg); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
-            setText(RelayClient.relayUrl(this@MainActivity)?.takeIf { it != RelayClient.DEFAULT_RELAY }?.removePrefix("https://") ?: "")
-        }
-        cardRelay.addView(relayInput)
-        cardRelay.addView(button("Save relay address", primary = false) {
-            var u = relayInput.text.toString().trim().trimEnd('/')
-            if (u.isEmpty()) {
-                RelayClient.clear(this)
-            } else {
-                if (!u.startsWith("http")) u = "https://$u"
-                if (!u.startsWith("https://")) { AppState.lastError = "The relay address must start with https://"; refresh(); return@button }
-                RelayClient.setRelayUrl(this, u)
-                AppState.lastError = null
-            }
-            refresh()
-        })
-        addCodeText = label("", 13f, muted).apply { setPadding(0, dp(12), 0, dp(6)); setTextIsSelectable(true); visibility = View.GONE }
-        cardRelay.addView(addCodeText)
-        addCodeButton = button("Add this remote to a computer", primary = false) {
-            addCodeText.visibility = View.VISIBLE
-            addCodeText.setTextColor(muted)
-            addCodeText.text = "Making a code…"
-            Thread {
-                val result = try {
-                    val code = RelayClient.makeAddCode(this)
-                    "On the computer, under Away from home → Add a remote with a code, type:\n\n$code\n\nValid for 15 minutes. Then click Open and enter the PIN below (Pairing PIN)."
-                } catch (e: Exception) {
-                    "Couldn't make a code: ${e.message}"
-                }
-                runOnUiThread {
-                    addCodeText.text = result
-                    addCodeText.setTextColor(if (result.startsWith("Couldn't")) amber else cText)
-                }
-            }.start()
-        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
-        cardRelay.addView(addCodeButton)
         column.addView(cardRelay)
 
         // Updates
@@ -211,12 +180,161 @@ class MainActivity : Activity() {
 
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
         column.addView(errorText)
+        pages["main"] = scroll(column)
 
-        setContentView(ScrollView(this).apply { setBackgroundColor(bg); addView(column) })
+        // ---------- Options menu ----------
+        val opts = subPage("Options", "main")
+        accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
+        opts.addView(accessMenuButton)
+        opts.addView(menuButton("Use a different relay") { showPage("relay") })
+        opts.addView(menuButton("Add this remote to a computer") { showPage("add"); makeAddCode() })
+        pages["options"] = scroll(opts)
+
+        // ---------- Allow control page ----------
+        val acc = subPage("Allow control (once)", "options")
+        accessStatus = label("", 15f, muted, bold = true).apply { setPadding(0, 0, 0, dp(12)) }
+        acc.addView(accessStatus)
+        val accCard = card()
+        accCard.addView(label("To let your computer tap and press buttons on this remote, turn on the accessibility option for “AVA Remote Companion”:", 14f, cText).apply { setPadding(0, 0, 0, dp(10)) })
+        accCard.addView(label(
+            "1.  Tap Open Accessibility settings below.\n" +
+            "2.  Find “AVA Remote Companion” (it may be under Downloaded apps or Installed services).\n" +
+            "3.  Tap it and switch it on.\n" +
+            "4.  Tap Allow when Android asks, then come back to this app.",
+            14f, muted
+        ).apply { setLineSpacing(dp(4).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) })
+        accessButton = button("Open Accessibility settings") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        accCard.addView(accessButton)
+        acc.addView(accCard)
+        val restrictedCard = card()
+        restrictedHelp = label(
+            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting: the app reinstalls itself the way an app store would, then try the switch again. Or use Open app info → ⋮ → “Allow restricted settings” if your remote shows it.",
+            13f, muted
+        ).apply { setPadding(0, 0, 0, dp(10)) }
+        restrictedCard.addView(restrictedHelp)
+        appInfoButton = button("Open app info", primary = false) {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        restrictedCard.addView(appInfoButton)
+        fixButton = button("Fix restricted setting", primary = false) {
+            if (!Updater.canInstall(this)) {
+                AppState.lastError = "First allow this app to install apps (the switch on the next screen), then tap Fix again."
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } else {
+                AppState.lastError = null
+                if (AppState.sharing) startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
+                Updater.reinstallAsStore(this)
+            }
+            refresh()
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
+        restrictedCard.addView(fixButton)
+        acc.addView(restrictedCard)
+        pages["access"] = scroll(acc)
+
+        // ---------- Different relay page ----------
+        val rel = subPage("Use a different relay", "options")
+        rel.addView(label("This remote uses the built-in relay so your computer can reach it from anywhere. Only type an address here if you run your own relay. Leave it empty to use the built-in one.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+        relayInput = EditText(this).apply {
+            hint = "Relay address (empty = built-in)"
+            setHintTextColor(Color.parseColor("#6D717C"))
+            setTextColor(cText)
+            textSize = 15f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            setText(RelayClient.relayUrl(this@MainActivity)?.takeIf { it != RelayClient.DEFAULT_RELAY }?.removePrefix("https://") ?: "")
+        }
+        rel.addView(relayInput)
+        val relayMsg = label("", 13f, muted).apply { setPadding(0, dp(10), 0, 0) }
+        rel.addView(button("Save") {
+            var u = relayInput.text.toString().trim().trimEnd('/')
+            if (u.isEmpty()) {
+                RelayClient.clear(this)
+                relayMsg.setTextColor(green); relayMsg.text = "Using the built-in relay."
+            } else {
+                if (!u.startsWith("http")) u = "https://$u"
+                if (!u.startsWith("https://")) { relayMsg.setTextColor(amber); relayMsg.text = "The relay address must start with https://"; return@button }
+                RelayClient.setRelayUrl(this, u)
+                relayMsg.setTextColor(green); relayMsg.text = "Saved. Your computer needs the same relay address."
+            }
+            AppState.lastError = null
+            refresh()
+        })
+        rel.addView(relayMsg)
+        pages["relay"] = scroll(rel)
+
+        // ---------- Add this remote to a computer page ----------
+        val add = subPage("Add this remote to a computer", "options")
+        add.addView(label("Use this when the computer isn't on the same network as this remote.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+        val addCard = card()
+        addCodeText = label("", 15f, cText).apply { setTextIsSelectable(true) }
+        addCard.addView(addCodeText)
+        add.addView(addCard)
+        addCodeButton = button("Make a new code", primary = false) { makeAddCode() }
+        add.addView(addCodeButton)
+        pages["add"] = scroll(add)
+
+        // ---------- Bottom bar with the Options button ----------
+        bottomBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(surface)
+            setPadding(dp(20), dp(10), dp(20), dp(12))
+            addView(button("Options", primary = false) { showPage("options") }.apply {
+                text = "☰   Options"
+            })
+        }
+
+        val content = android.widget.FrameLayout(this).apply { setBackgroundColor(bg) }
+        for (v in pages.values) content.addView(v)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(bottomBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        setContentView(root)
+        showPage("main")
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         }
+    }
+
+    private fun makeAddCode() {
+        addCodeText.setTextColor(muted)
+        addCodeText.text = "Making a code…"
+        addCodeButton.isEnabled = false
+        Thread {
+            val result = try {
+                val code = RelayClient.makeAddCode(this)
+                "On the computer, under Away from home → Add a remote with a code, type:\n\n$code\n\nValid for 15 minutes. Then click Open and enter this remote's Pairing PIN (on the main page)." +
+                    (if (!AppState.sharing) "\n\nThis remote must be sharing: tap Start on the main page." else "")
+            } catch (e: Exception) {
+                "Couldn't make a code: ${e.message}"
+            }
+            runOnUiThread {
+                addCodeText.text = result
+                addCodeText.setTextColor(if (result.startsWith("Couldn't")) amber else cText)
+                addCodeButton.isEnabled = true
+            }
+        }.start()
+    }
+
+    /** A wide menu row: title on the left, an arrow on the right. */
+    private fun menuButton(s: String, onClick: () -> Unit) = button(s, primary = false, onClick).apply {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setPadding(dp(16), 0, dp(16), 0)
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)).apply { bottomMargin = dp(10) }
     }
 
     private val ticker = object : Runnable {
@@ -249,12 +367,15 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         val accessOn = isAccessibilityOn()
-        accessStatus.text = if (accessOn) "✓ On" else "Off. Tap below, find “AVA Remote Companion” and switch it on."
+        accessMenuButton.text = "Allow control (once)   ·   " + (if (accessOn) "On" else "Off")
+        accessMenuButton.setTextColor(if (accessOn) green else amber)
+        shareAccessHint.visibility = if (accessOn) View.GONE else View.VISIBLE
+        accessStatus.text = if (accessOn) "✓ On. Your computer can control this remote." else "Off"
         accessStatus.setTextColor(if (accessOn) green else amber)
-        accessButton.visibility = if (accessOn) View.GONE else View.VISIBLE
         restrictedHelp.visibility = if (accessOn) View.GONE else View.VISIBLE
         appInfoButton.visibility = if (accessOn) View.GONE else View.VISIBLE
         fixButton.visibility = if (accessOn) View.GONE else View.VISIBLE
+        (restrictedHelp.parent as View).visibility = if (accessOn) View.GONE else View.VISIBLE
         fixButton.isEnabled = Updater.state != Updater.State.DOWNLOADING && Updater.state != Updater.State.INSTALLING
 
         val computer = AppState.connectedComputer
@@ -273,15 +394,14 @@ class MainActivity : Activity() {
         val relayUrl = RelayClient.relayUrl(this)
         relayStatus.text = when {
             relayUrl == null -> "Lets your computer reach this remote from anywhere."
-            !AppState.sharing -> "Relay saved. It connects while sharing (tap Start above)."
+            !AppState.sharing -> "Connects while sharing (tap Start above). Settings are in Options."
             else -> "Relay: ${RelayClient.state}" +
                 (if (relayUrl != RelayClient.DEFAULT_RELAY) "\nAddress: ${relayUrl.removePrefix("https://")}" else " (built in)") +
                 "\n${RelayClient.summary()}"
         }
         relayStatus.setTextColor(if (AppState.sharing && RelayClient.state == "Connected") green else muted)
-        addCodeButton.visibility = if (relayUrl != null) View.VISIBLE else View.GONE
         keysText.text = if (AppState.recentKeys.isEmpty()) {
-            if (isAccessibilityOn()) "(nothing yet)" else "Turn on control above first."
+            if (isAccessibilityOn()) "(nothing yet)" else "Turn on control first (Options → Allow control)."
         } else AppState.recentKeys.joinToString("\n")
         screensText.text = try { Screens.describe(this) } catch (e: Exception) { "Couldn't list screens: ${e.message}" }
 
