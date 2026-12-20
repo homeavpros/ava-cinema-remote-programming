@@ -31,11 +31,6 @@ class MainActivity : Activity() {
     private val REQUEST_CAPTURE = 1
     private val handler = Handler(Looper.getMainLooper())
 
-    private lateinit var accessStatus: TextView
-    private lateinit var accessButton: Button
-    private lateinit var restrictedHelp: TextView
-    private lateinit var appInfoButton: Button
-    private lateinit var fixButton: Button
     private lateinit var shareStatus: TextView
     private lateinit var shareButton: Button
     private lateinit var pinText: TextView
@@ -211,49 +206,14 @@ class MainActivity : Activity() {
 
         // ---------- Allow control page ----------
         val acc = subPage("Allow control (once)", "options")
-        accessStatus = label("", 15f, muted, bold = true).apply { setPadding(0, 0, 0, dp(12)) }
-        acc.addView(accessStatus)
         val accCard = card()
-        accCard.addView(label("To let your computer tap and press buttons on this remote, turn on the accessibility option for “AVA Remote Companion”:", 14f, cText).apply { setPadding(0, 0, 0, dp(10)) })
         accCard.addView(label(
-            "1.  Tap Open Accessibility settings below.\n" +
-            "2.  Find “AVA Remote Companion” (it may be under Downloaded apps or Installed services).\n" +
-            "3.  Tap it and switch it on.\n" +
-            "4.  Tap Allow when Android asks, then come back to this app.",
-            14f, muted
-        ).apply { setLineSpacing(dp(4).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) })
-        accessButton = button("Open Accessibility settings") { openAccessibilitySettings() }
-        accCard.addView(accessButton)
+            "Control lets your computer tap and press buttons on this remote.\n\n" +
+            "Open your device's Apps settings below, find “AVA Remote Companion”, and turn on its Accessibility / control permission.",
+            14f, cText
+        ).apply { setLineSpacing(dp(3).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) })
+        accCard.addView(button("Open Apps settings") { openAppsSettings() })
         acc.addView(accCard)
-        val restrictedCard = card()
-        restrictedHelp = label(
-            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting. It installs the small AVA Remote Setup app and opens it; follow its 3 steps (allow installs, remove this copy, install a fresh one). After that the switch works.\n\n" +
-            "Your remote may also offer: Open app info → ⋮ (top right) → “Allow restricted settings” (the ⋮ only shows after you've tried the grayed-out switch once).",
-            13f, muted
-        ).apply { setPadding(0, 0, 0, dp(10)) }
-        restrictedCard.addView(restrictedHelp)
-        appInfoButton = button("Open app info", primary = false) {
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-        restrictedCard.addView(appInfoButton)
-        fixButton = button("Fix restricted setting", primary = false) {
-            if (!Updater.canInstall(this)) {
-                AppState.lastError = "First allow this app to install apps (the switch on the next screen), then tap Fix again."
-                startActivity(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } else {
-                AppState.lastError = null
-                Updater.installSetup(this)
-            }
-            refresh()
-        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
-        restrictedCard.addView(fixButton)
-        acc.addView(restrictedCard)
         pages["access"] = scroll(acc)
 
         // ---------- Different relay page ----------
@@ -334,16 +294,15 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Open Accessibility settings, trying the service's own page first, then the list, then all settings. */
-    private fun openAccessibilitySettings() {
+    /** Open the device's Apps settings (list of installed apps), with fallbacks. */
+    private fun openAppsSettings() {
         val tries = listOf(
-            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_APPLICATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
-        for (i in tries) {
-            try { startActivity(i); return } catch (_: Exception) {}
-        }
-        AppState.lastError = "Couldn't open Settings. Open it yourself: Settings → Accessibility → AVA Remote Companion."
+        for (i in tries) { try { startActivity(i); return } catch (_: Exception) {} }
+        AppState.lastError = "Couldn't open Settings. Open it yourself: Settings → Apps → AVA Remote Companion."
         refresh()
     }
 
@@ -410,13 +369,6 @@ class MainActivity : Activity() {
         val hideKb = AppState.hideKeyboardWhenConnected(this)
         keyboardMenuButton.text = "Hide keyboard while connected   ·   " + (if (hideKb) "On" else "Off")
         keyboardMenuButton.setTextColor(if (hideKb) green else muted)
-        accessStatus.text = if (accessOn) "✓ On. Your computer can control this remote." else "Off"
-        accessStatus.setTextColor(if (accessOn) green else amber)
-        restrictedHelp.visibility = if (accessOn) View.GONE else View.VISIBLE
-        appInfoButton.visibility = if (accessOn) View.GONE else View.VISIBLE
-        fixButton.visibility = if (accessOn) View.GONE else View.VISIBLE
-        (restrictedHelp.parent as View).visibility = if (accessOn) View.GONE else View.VISIBLE
-        fixButton.isEnabled = Updater.state != Updater.State.DOWNLOADING && Updater.state != Updater.State.INSTALLING
 
         val computer = AppState.connectedComputer
         shareStatus.text = when {
@@ -430,8 +382,7 @@ class MainActivity : Activity() {
         shareButton.text = if (AppState.sharing) "Stop" else "Start"
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
-        restrictedHelp.text = (restrictedHelp.tag as? String ?: restrictedHelp.text.toString().also { restrictedHelp.tag = it }) +
-            (Updater.setupStatus?.let { "\n\n$it" } ?: "")
+
 
         val relayUrl = RelayClient.relayUrl(this)
         relayStatus.text = when {
