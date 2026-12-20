@@ -41,7 +41,7 @@ function deviceRow(d) {
   sub.className = "deviceSub";
   if (ready) {
     sub.textContent = d.kind === "companion"
-      ? `Companion app · ${d.remote ? "via " : ""}${d.address}`
+      ? `Companion app · ${d.address}`
       : d.serial;
   } else {
     sub.classList.add("warn");
@@ -156,79 +156,7 @@ $("pairForm").onsubmit = (e) => {
   });
 };
 
-// ---------- away from home (built-in Tailscale) ----------
-
-let tsState = null;
-async function tsAction(action) {
-  try { renderTs(await api("/api/tailscale", action ? { action } : undefined)); }
-  catch (e) { $("tsMsg").className = "msg error"; $("tsMsg").textContent = e.message; }
-}
-
-function renderTs(t) {
-  tsState = t;
-  const text = $("tsText"), main = $("tsMainBtn"), second = $("tsSecondBtn"), msg = $("tsMsg"), list = $("tsRemotes");
-  msg.className = "msg";
-  msg.textContent = "";
-  list.innerHTML = "";
-  second.hidden = true;
-  main.hidden = false;
-  main.disabled = false;
-
-  if (!t.enabled) {
-    text.textContent = "Reach your remote from anywhere with built-in Tailscale, a free private network. Nothing else to install.";
-    main.textContent = "Turn on";
-    return;
-  }
-  second.hidden = false;
-  second.textContent = "Turn off";
-  if (t.phase === "error") {
-    text.textContent = "Tailscale ran into a problem.";
-    msg.className = "msg error";
-    msg.textContent = t.error;
-    main.textContent = "Try again";
-    return;
-  }
-  if (t.phase !== "running") {
-    text.textContent = t.phase === "downloading" ? "Setting up Tailscale (one-time download)…" : "Starting Tailscale…";
-    main.hidden = true;
-    return;
-  }
-  if (t.state === "NeedsLogin" || t.state === "NeedsMachineAuth") {
-    text.textContent = t.state === "NeedsMachineAuth"
-      ? "This PC is waiting for approval in your Tailscale admin console."
-      : "Sign in to Tailscale (free; Google, Microsoft, Apple or GitHub account). Use the same account on the remote's companion app.";
-    main.textContent = t.authURL ? "Sign in" : "Getting sign-in link…";
-    main.disabled = !t.authURL;
-    return;
-  }
-  if (t.state === "Running") {
-    text.textContent = `On, signed in as ${t.user || "your account"}. Remotes running the companion app with Tailscale on appear under Devices.`;
-    main.textContent = "Sign out";
-    for (const r of t.remotes || []) {
-      const li = document.createElement("li");
-      li.innerHTML = '<span class="dot"></span><span class="addr"></span><span class="state"></span>';
-      li.querySelector(".dot").classList.add(r.online ? "green" : "red");
-      li.querySelector(".addr").textContent = r.name;
-      li.querySelector(".state").textContent = r.online ? "Online" : "Offline";
-      list.append(li);
-    }
-    if (!(t.remotes || []).length) msg.textContent = "No remotes on your Tailscale yet. Turn on “Away from home” in the companion app and sign in with the same account.";
-    return;
-  }
-  text.textContent = `Tailscale: ${t.state || "starting"}…`;
-  main.hidden = true;
-}
-
-$("tsMainBtn").onclick = () => {
-  const t = tsState || {};
-  if (!t.enabled || t.phase === "error") return tsAction("enable");
-  if ((t.state === "NeedsLogin") && t.authURL) { window.open(t.authURL, "_blank"); return; }
-  if (t.state === "Running") return tsAction("logout");
-};
-$("tsSecondBtn").onclick = () => tsAction("disable");
-tsAction();
-
-setInterval(() => { if (!setupEl.hidden) { refreshDevices(); tsAction(); } }, 4000);
+setInterval(() => { if (!setupEl.hidden) refreshDevices(); }, 4000);
 refreshDevices();
 // ---------- "Update now" ----------
 

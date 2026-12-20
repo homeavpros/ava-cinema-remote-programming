@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "android/**"
-      - "tailscale/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -24,26 +23,6 @@ jobs:
           java-version: "17"
 
       # The Android SDK is already installed on GitHub's Ubuntu runners (ANDROID_HOME)
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache: false
-
-      - name: Build built-in Tailscale (gomobile)
-        working-directory: tailscale
-        run: |
-          go get tailscale.com@latest
-          go get -tool golang.org/x/mobile/cmd/gobind@latest
-          go mod tidy
-          go install golang.org/x/mobile/cmd/gomobile@latest
-          go install golang.org/x/mobile/cmd/gobind@latest
-          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          gomobile init
-          mkdir -p ../android/app/libs
-          gomobile bind -target=android/arm64,android/arm -androidapi 26 -javapkg com.homeavpros.ts \
-            -ldflags "-s -w" -o ../android/app/libs/tsmobile.aar ./tsmobile
-          ls -la ../android/app/libs
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"

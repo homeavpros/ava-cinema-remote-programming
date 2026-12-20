@@ -20,7 +20,6 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -43,12 +42,6 @@ class MainActivity : Activity() {
     private lateinit var updateStatus: TextView
     private lateinit var screensText: TextView
     private lateinit var keysText: TextView
-    private lateinit var tsStatus: TextView
-    private lateinit var tsButton: Button
-    private lateinit var tsLink: TextView
-    private lateinit var tsQr: ImageView
-    private lateinit var tsOpen: Button
-    private var tsQrUrl: String? = null
     private lateinit var updateButton: Button
 
     private val bg = Color.parseColor("#0B0C0F")
@@ -135,29 +128,6 @@ class MainActivity : Activity() {
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
         column.addView(card3)
 
-        // Away from home (built-in Tailscale)
-        val cardTs = card()
-        cardTs.addView(label("Away from home", 16f, cText, bold = true))
-        tsStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
-        cardTs.addView(tsStatus)
-        tsQr = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(200), dp(200)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(8) }
-            visibility = View.GONE
-        }
-        cardTs.addView(tsQr)
-        tsLink = label("", 12f, muted).apply { setTextIsSelectable(true); visibility = View.GONE; setPadding(0, 0, 0, dp(8)) }
-        cardTs.addView(tsLink)
-        tsOpen = button("Open sign-in link here", primary = false) {
-            tsQrUrl?.let {
-                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                catch (_: Exception) { AppState.lastError = "No web browser on this remote. Scan the QR code with your phone instead." }
-            }
-        }.apply { visibility = View.GONE; (layoutParams as LinearLayout.LayoutParams).bottomMargin = dp(8) }
-        cardTs.addView(tsOpen)
-        tsButton = button("Turn on", primary = false) { onTsButton() }
-        cardTs.addView(tsButton)
-        column.addView(cardTs)
-
         // Updates
         val card4 = card()
         card4.addView(label("Updates", 16f, cText, bold = true))
@@ -198,46 +168,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        TailscaleManager.start(this)
         handler.post(ticker)
         // Check for a new version each time the app is opened (installs it if allowed and not sharing)
         Updater.check(this, autoInstall = true)
-    }
-
-    private fun onTsButton() {
-        TailscaleManager.clearCrash(this)
-        TailscaleManager.setEnabled(this, !TailscaleManager.isEnabled(this))
-        refresh()
-    }
-
-    private fun refreshTs() {
-        val on = TailscaleManager.isEnabled(this)
-        val st = TailscaleManager.status(this)
-        val crash = if (on) TailscaleManager.crashReport(this) else null
-        val state = st.optString("state")
-        val url = st.optString("authURL")
-        var showQr = false
-        tsStatus.text = when {
-            !on -> "Lets your computer reach this remote from anywhere, using built-in Tailscale (free). Nothing else to install."
-            crash != null && state != "Running" -> "Tailscale stopped with an error. Please send this to support:\n\n$crash"
-            state == "NeedsLogin" && url.isNotEmpty() -> { showQr = true; "Sign in to Tailscale: scan this with your phone (or open the link), and use the same account as on your computer." }
-            state == "NeedsLogin" || state == "Starting" || state == "NoState" || state == "Stopped" -> "Starting Tailscale…"
-            state == "NotRunning" -> "Tailscale isn't running. Tap Turn off, then Turn on to restart it."
-            state == "NeedsMachineAuth" -> "Waiting for approval in your Tailscale admin console."
-            state == "Running" -> "✓ On, as “${st.optString("name")}” (${st.optString("user")}). Your computer can reach this remote while it's sharing."
-            state == "Error" -> "Problem: ${st.optString("error")}"
-            else -> "Tailscale: $state"
-        }
-        tsStatus.setTextColor(if (on && state == "Running") green else muted)
-        if (showQr && url != tsQrUrl) {
-            tsQrUrl = url
-            try { tsQr.setImageBitmap(TailscaleManager.qr(url, dp(200))) } catch (_: Exception) {}
-            tsLink.text = url
-        }
-        tsQr.visibility = if (showQr) View.VISIBLE else View.GONE
-        tsLink.visibility = if (showQr) View.VISIBLE else View.GONE
-        tsOpen.visibility = if (showQr) View.VISIBLE else View.GONE
-        tsButton.text = if (on) "Turn off" else "Turn on"
     }
 
     private fun onUpdateButton() {
@@ -278,7 +211,6 @@ class MainActivity : Activity() {
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 
-        refreshTs()
         keysText.text = if (AppState.recentKeys.isEmpty()) {
             if (isAccessibilityOn()) "(nothing yet)" else "Turn on control above first."
         } else AppState.recentKeys.joinToString("\n")

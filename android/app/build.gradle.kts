@@ -43,9 +43,3 @@ android {
     }
 }
 
-dependencies {
-    // Built-in Tailscale, built by GitHub Actions with gomobile (see .github/workflows/android.yml)
-    implementation(files("libs/tsmobile.aar"))
-    // Draws the sign-in QR code
-    implementation("com.google.zxing:core:3.5.3")
-}

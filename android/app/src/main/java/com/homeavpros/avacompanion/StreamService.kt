@@ -118,7 +118,6 @@ class StreamService : Service() {
             AppState.sharing = true
             AppState.lastError = null
             keepAwake()
-            TailscaleManager.start(this) // "Away from home", if switched on
             startEncoder(proj)
             startServer()
             startBeacon()
@@ -232,7 +231,7 @@ class StreamService : Service() {
                 if (type != 1) continue
                 val msg = JSONObject(String(payload))
                 if (!authed && msg.optString("type") == "info") {
-                    // Lets a computer that connects by address (e.g. over Tailscale) see who we are
+                    // Lets a computer that connects by address see who we are
                     val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
                     sendJson(out, JSONObject().put("type", "info").put("id", id).put("name", deviceName())
                         .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() }))
