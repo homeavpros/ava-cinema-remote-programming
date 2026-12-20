@@ -244,6 +244,13 @@ class StreamService : Service() {
                             .put("reason", if (pin.isEmpty()) "pin" else "wrong-pin"))
                         continue
                     }
+                    val display = msg.optInt("display", 0)
+                    if (display != 0) {
+                        if (newToken != null) sendJson(out, JSONObject().put("type", "token").put("token", newToken))
+                        socket.soTimeout = 0
+                        serveOtherDisplay(socket, input, out, display)
+                        return
+                    }
                     // Only one computer at a time: the newest one takes over
                     try { client?.close() } catch (_: Exception) {}
                     client = socket
@@ -274,6 +281,92 @@ class StreamService : Service() {
         }
     }
 
+    /**
+     * Another screen (e.g. the keypad): send a JPEG screenshot whenever it changes
+     * (checked about 3 times a second), and pass taps through to that display.
+     */
+    private fun serveOtherDisplay(socket: Socket, input: DataInputStream, out: DataOutputStream, display: Int) {
+        val control = ControlService.instance
+        val size = control?.displaySize(display)
+        if (control == null || size == null || !control.canCaptureOtherDisplays()) {
+            sendJson(out, JSONObject().put("type", "notice").put("text",
+                if (control == null) "Turn on control (Accessibility) in the companion app to show this screen."
+                else "Showing this screen needs Android 11 or newer."))
+            if (control == null || size == null) return
+        }
+        val (realW, realH) = size ?: return
+        sendJson(out, JSONObject().put("type", "ready").put("name", deviceName()).put("width", realW).put("height", realH))
+
+        val isOpen = java.util.concurrent.atomic.AtomicBoolean(true)
+        thread(name = "display-$display") {
+            var lastHash = 0
+            var lastSent = 0L
+            while (isOpen.get() && running && !socket.isClosed) {
+                val done = java.util.concurrent.CountDownLatch(1)
+                ControlService.instance?.capture(display, 960) { jpeg, error ->
+                    try {
+                        if (jpeg != null) {
+                            val hash = jpeg.contentHashCode()
+                            val now = System.currentTimeMillis()
+                            if (hash != lastHash || now - lastSent > 3000) {
+                                lastHash = hash
+                                lastSent = now
+                                // flags 16 = still image (JPEG) instead of H.264
+                                val payload = ByteArray(9 + jpeg.size)
+                                payload[0] = 16
+                                System.arraycopy(jpeg, 0, payload, 9, jpeg.size)
+                                writeFrame(out, 2, payload)
+                            }
+                        } else if (error != null && error != "wait") {
+                            sendJson(out, JSONObject().put("type", "notice").put("text", error))
+                        }
+                    } catch (_: Exception) {
+                        isOpen.set(false)
+                    }
+                    done.countDown()
+                } ?: run { isOpen.set(false); done.countDown() }
+                done.await(3, java.util.concurrent.TimeUnit.SECONDS)
+                try { Thread.sleep(350) } catch (_: InterruptedException) { break }
+            }
+        }
+        try {
+            while (running && isOpen.get()) {
+                val type = input.readUnsignedByte()
+                val len = input.readInt()
+                if (len < 0 || len > 1_000_000) break
+                val payload = ByteArray(len)
+                input.readFully(payload)
+                if (type != 1) continue
+                val msg = JSONObject(String(payload))
+                val t = msg.optString("type")
+                if (t == "touch" || t == "scroll") {
+                    main.post { ControlService.instance?.handle(msg, realW, realH, realW, realH, display) }
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            isOpen.set(false)
+            try { socket.close() } catch (_: Exception) {}
+        }
+    }
+
+    /** All screens on the remote, for the computer's screen list. */
+    private fun displaysJson(): org.json.JSONArray {
+        val arr = org.json.JSONArray()
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val canShowOthers = ControlService.instance?.canCaptureOtherDisplays() == true
+        for (d in dm.displays) {
+            if (d.displayId != Display.DEFAULT_DISPLAY && !canShowOthers) continue
+            // Skip our own capture surface and other private/virtual displays
+            if (d.displayId != Display.DEFAULT_DISPLAY && (d.flags and Display.FLAG_PRIVATE) != 0) continue
+            if (d.name == "ava-companion") continue
+            val m = DisplayMetrics()
+            @Suppress("DEPRECATION") d.getRealMetrics(m)
+            arr.put(JSONObject().put("id", d.displayId).put("width", m.widthPixels).put("height", m.heightPixels))
+        }
+        return arr
+    }
+
     private fun sendVideo(isConfig: Boolean, isKey: Boolean, pts: Long, data: ByteArray) {
         val out = clientOut ?: return
         try {
@@ -302,6 +395,7 @@ class StreamService : Service() {
                 val msg = JSONObject()
                     .put("app", "ava-companion").put("v", 1)
                     .put("id", id).put("name", deviceName()).put("port", AppState.TCP_PORT)
+                    .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
                     .toString().toByteArray()
                 for (addr in broadcastAddresses()) {
                     try { socket.send(DatagramPacket(msg, msg.size, addr, AppState.BEACON_PORT)) } catch (_: Exception) {}

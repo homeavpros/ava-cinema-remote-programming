@@ -3,7 +3,11 @@ package com.homeavpros.avacompanion
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Path
+import android.hardware.display.DisplayManager
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -39,7 +43,7 @@ class ControlService : AccessibilityService() {
     override fun onInterrupt() {}
 
     /** Called on the main thread. Video coordinates are scaled to the real screen. */
-    fun handle(msg: JSONObject, videoW: Int, videoH: Int, screenW: Int, screenH: Int) {
+    fun handle(msg: JSONObject, videoW: Int, videoH: Int, screenW: Int, screenH: Int, displayId: Int = 0) {
         fun sx(x: Int, w: Int) = (x.toFloat() * screenW / maxOf(1, w)).coerceIn(0f, screenW - 1f)
         fun sy(y: Int, h: Int) = (y.toFloat() * screenH / maxOf(1, h)).coerceIn(0f, screenH - 1f)
 
@@ -57,7 +61,7 @@ class ControlService : AccessibilityService() {
                         val s = strokes.remove(id) ?: return
                         s.path.lineTo(x, y)
                         val duration = (SystemClock.uptimeMillis() - s.startTime).coerceIn(1, 10_000)
-                        dispatch(s.path, duration)
+                        dispatch(s.path, duration, displayId)
                     }
                 }
             }
@@ -74,7 +78,7 @@ class ControlService : AccessibilityService() {
                     moveTo(x, y)
                     lineTo((x + dx * dist).coerceIn(0f, screenW - 1f), (y + dy * dist).coerceIn(0f, screenH - 1f))
                 }
-                dispatch(path, 150)
+                dispatch(path, 150, displayId)
             }
             "key" -> when (msg.optInt("keycode")) {
                 4 -> performGlobalAction(GLOBAL_ACTION_BACK)
@@ -95,11 +99,68 @@ class ControlService : AccessibilityService() {
         }
     }
 
-    private fun dispatch(path: Path, duration: Long) {
-        val gesture = GestureDescription.Builder()
+    private fun dispatch(path: Path, duration: Long, displayId: Int = 0) {
+        val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, duration))
-            .build()
-        dispatchGesture(gesture, null, null)
+        if (displayId != 0 && Build.VERSION.SDK_INT >= 30) builder.setDisplayId(displayId)
+        dispatchGesture(builder.build(), null, null)
+    }
+
+    // ---------- second screens (e.g. the keypad) ----------
+    // Screen sharing only covers the main display, so other displays are captured
+    // with accessibility screenshots (Android 11+, about 3 per second at most).
+
+    private val shotExecutor = Executors.newSingleThreadExecutor()
+
+    fun canCaptureOtherDisplays() = Build.VERSION.SDK_INT >= 30
+
+    /** Take a JPEG screenshot of a display. Calls back on a background thread. */
+    fun capture(displayId: Int, maxSide: Int, callback: (ByteArray?, String?) -> Unit) {
+        if (Build.VERSION.SDK_INT < 30) {
+            callback(null, "Showing this screen needs Android 11 or newer.")
+            return
+        }
+        takeScreenshot(displayId, shotExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(result: ScreenshotResult) {
+                try {
+                    val hw = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
+                    result.hardwareBuffer.close()
+                    if (hw == null) { callback(null, "Couldn't read the screen."); return }
+                    var bmp = hw.copy(Bitmap.Config.ARGB_8888, false)
+                    hw.recycle()
+                    val scale = minOf(1f, maxSide.toFloat() / maxOf(bmp.width, bmp.height))
+                    if (scale < 1f) {
+                        val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+                        bmp.recycle()
+                        bmp = scaled
+                    }
+                    val out = ByteArrayOutputStream()
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                    bmp.recycle()
+                    callback(out.toByteArray(), null)
+                } catch (e: Exception) {
+                    callback(null, e.message)
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                callback(null, when (errorCode) {
+                    ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT -> "wait"
+                    ERROR_TAKE_SCREENSHOT_SECURE_WINDOW -> "This screen is protected and can't be shown."
+                    ERROR_TAKE_SCREENSHOT_INVALID_DISPLAY -> "That screen isn't available."
+                    else -> "Couldn't capture this screen (error $errorCode)."
+                })
+            }
+        })
+    }
+
+    /** Real size of a display, for mapping taps. */
+    fun displaySize(displayId: Int): Pair<Int, Int>? {
+        val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val d = dm.getDisplay(displayId) ?: return null
+        val m = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION") d.getRealMetrics(m)
+        return Pair(m.widthPixels, m.heightPixels)
     }
 
     private fun volume(direction: Int) {

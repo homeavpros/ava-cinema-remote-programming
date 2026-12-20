@@ -307,6 +307,8 @@ class ScreenView {
         const msg = JSON.parse(e.data);
         if (msg.type === "status") this.showOverlay(msg.text);
         else if (msg.type === "ready") {
+          this.realWidth = msg.width || 0;
+          this.realHeight = msg.height || 0;
           if (this === views[0]) $("deviceName").textContent = msg.deviceName || "";
           this.showOverlay("Waiting for video…");
         } else if (msg.type === "error") this.showOverlay(msg.text, true);
@@ -354,6 +356,11 @@ class ScreenView {
 
   handleVideo(buffer) {
     const bytes = new Uint8Array(buffer);
+    if (bytes[0] & 16) {
+      // Still image (JPEG): used by the companion app for the keypad screen
+      this.drawImage(bytes.subarray(9));
+      return;
+    }
     const isConfig = (bytes[0] & 1) !== 0;
     const isKey = (bytes[0] & 2) !== 0;
     const pts = Number(new DataView(buffer).getBigUint64(1));
@@ -382,6 +389,26 @@ class ScreenView {
     this.waitingForKey = false;
     if (!isKey && this.decoder.decodeQueueSize > 6) return; // keep latency low
     this.decoder.decode(new EncodedVideoChunk({ type: isKey ? "key" : "delta", timestamp: pts, data: payload }));
+  }
+
+  drawImage(jpeg) {
+    if (this.imageBusy) return; // skip if the last one is still being drawn
+    this.imageBusy = true;
+    createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }))
+      .then((bmp) => {
+        // Keep tap coordinates in the screen's real size (given in "ready")
+        const w = this.realWidth || bmp.width, h = this.realHeight || bmp.height;
+        if (this.canvas.width !== w || this.canvas.height !== h) {
+          this.canvas.width = w;
+          this.canvas.height = h;
+          layoutScreens();
+        }
+        this.ctx.drawImage(bmp, 0, 0, w, h);
+        bmp.close();
+        if (!this.overlay.hidden && !this.failed) { this.overlay.hidden = true; updateLiveChip(); }
+      })
+      .catch(() => {})
+      .finally(() => { this.imageBusy = false; });
   }
 
   toDevice(e) {

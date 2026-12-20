@@ -408,6 +408,9 @@ function startCompanionDiscovery() {
           name: String(m.name || "AVA Remote").slice(0, 80),
           host: rinfo.address,
           port: Number(m.port) || 47801,
+          displays: Array.isArray(m.displays)
+            ? m.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
+            : [{ id: 0, width: 0, height: 0 }],
           seen: Date.now(),
         });
       } catch {}
@@ -442,11 +445,11 @@ async function saveToken(id, token) {
 }
 
 class CompanionSession {
-  constructor(ws, companion) {
+  constructor(ws, companion, displayId = 0) {
     this.ws = ws;
     this.companion = companion;
     this.serial = "companion:" + companion.id;
-    this.displayId = 0;
+    this.displayId = displayId;
     this.closed = false;
     this.socket = null;
     this.buf = Buffer.alloc(0);
@@ -468,7 +471,7 @@ class CompanionSession {
   }
 
   auth(pin = "") {
-    this.sendToRemote({ type: "auth", token: loadTokens()[this.companion.id] || "", pin });
+    this.sendToRemote({ type: "auth", token: loadTokens()[this.companion.id] || "", pin, display: this.displayId });
   }
 
   async start() {
@@ -514,10 +517,12 @@ class CompanionSession {
   onMessage(msg) {
     if (msg.type === "hello") this.auth();
     else if (msg.type === "authfail") this.sendJson({ type: "needpin", wrong: msg.reason === "wrong-pin" });
+    else if (msg.type === "token") saveToken(this.companion.id, msg.token).catch(() => {});
+    else if (msg.type === "notice") this.sendJson({ type: "notice", level: "WARN", text: String(msg.text || "") });
     else if (msg.type === "ready") {
       if (msg.token) saveToken(this.companion.id, msg.token).catch(() => {});
       this.sendJson({ type: "ready", deviceName: msg.name || this.companion.name, width: msg.width, height: msg.height });
-      this.wakeTimer = setInterval(() => this.sendToRemote({ type: "key", keycode: 224 }), 20000);
+      if (this.displayId === 0) this.wakeTimer = setInterval(() => this.sendToRemote({ type: "key", keycode: 224 }), 20000);
     }
   }
 
@@ -754,7 +759,13 @@ const server = createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/api/displays") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       const serial = url.searchParams.get("serial") || "";
-      if (serial.startsWith("companion:")) return sendJson(res, 200, { displays: [{ id: 0, width: 0, height: 0 }] });
+      if (serial.startsWith("companion:")) {
+        const comp = liveCompanions().find((c) => "companion:" + c.id === serial);
+        const displays = comp?.displays?.length ? comp.displays : [{ id: 0, width: 0, height: 0 }];
+        // main screen first
+        displays.sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : a.id - b.id));
+        return sendJson(res, 200, { displays });
+      }
       const devices = await listDevices();
       if (!devices.some((d) => d.serial === serial && d.state === "device")) {
         return sendJson(res, 400, { error: "That device isn't connected." });
@@ -827,7 +838,7 @@ wss.on("connection", async (ws, req) => {
       const comp = liveCompanions().find((c) => "companion:" + c.id === serial);
       if (!comp) throw new Error("Can't find that remote anymore. Make sure the companion app is sharing.");
       activeBySerial.get(key)?.close();
-      session = new CompanionSession(ws, comp);
+      session = new CompanionSession(ws, comp, displayId);
       activeBySerial.set(key, session);
       ws.on("message", (data, isBinary) => {
         if (isBinary) return;
