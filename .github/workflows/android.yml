@@ -31,8 +31,10 @@ jobs:
         working-directory: android
         run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon --stacktrace
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk ava-remote-companion.apk
+      - name: Rename APK and write version info
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk ava-remote-companion.apk
+          echo '{"versionCode": ${{ github.run_number }}, "versionName": "1.0.${{ github.run_number }}"}' > companion-version.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -46,4 +48,4 @@ jobs:
           gh release view companion-latest >/dev/null 2>&1 || \
             gh release create companion-latest --title "AVA Remote Companion (Android app)" \
               --notes "Install this on the AVA Cinema Remote. Download ava-remote-companion.apk below."
-          gh release upload companion-latest ava-remote-companion.apk --clobber
+          gh release upload companion-latest ava-remote-companion.apk companion-version.json --clobber

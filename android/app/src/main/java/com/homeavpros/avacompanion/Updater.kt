@@ -1,0 +1,159 @@
+package com.homeavpros.avacompanion
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInstaller
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+
+/**
+ * Keeps the companion app up to date from the repo's "companion-latest" GitHub release.
+ * GitHub Actions publishes companion-version.json next to the APK. Android itself checks
+ * that every update is signed with the same key as the installed app.
+ */
+object Updater {
+    private const val BASE = "https://github.com/homeavpros/ava-cinema-remote-programming/releases/download/companion-latest/"
+    private const val CHECK_EVERY_MS = 60 * 60 * 1000L
+
+    enum class State { IDLE, CHECKING, UP_TO_DATE, AVAILABLE, DOWNLOADING, INSTALLING, FAILED }
+
+    @Volatile var state = State.IDLE
+    @Volatile var availableName: String? = null
+    @Volatile var message: String? = null
+    @Volatile private var availableCode = 0L
+    @Volatile private var lastCheck = 0L
+    private val main = Handler(Looper.getMainLooper())
+
+    fun installedCode(ctx: Context): Long =
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).longVersionCode
+
+    fun installedName(ctx: Context): String =
+        ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
+
+    fun canInstall(ctx: Context) = ctx.packageManager.canRequestPackageInstalls()
+
+    /** Check for a newer build; if [autoInstall] and allowed, install it right away. */
+    fun check(ctx: Context, autoInstall: Boolean, force: Boolean = false) {
+        if (state == State.CHECKING || state == State.DOWNLOADING || state == State.INSTALLING) return
+        if (!force && System.currentTimeMillis() - lastCheck < CHECK_EVERY_MS && state != State.IDLE) return
+        lastCheck = System.currentTimeMillis()
+        state = State.CHECKING
+        val app = ctx.applicationContext
+        thread(name = "update-check") {
+            try {
+                val json = JSONObject(httpGetText(BASE + "companion-version.json?t=" + System.currentTimeMillis()))
+                val code = json.getLong("versionCode")
+                if (code > installedCode(app)) {
+                    availableCode = code
+                    availableName = json.optString("versionName", code.toString())
+                    state = State.AVAILABLE
+                    if (autoInstall && canInstall(app) && !AppState.sharing) install(app)
+                } else {
+                    state = State.UP_TO_DATE
+                }
+                message = null
+            } catch (e: Exception) {
+                state = State.FAILED
+                message = "Couldn't check for updates (${e.message})"
+            }
+        }
+    }
+
+    /** Download the APK and hand it to Android's installer. */
+    fun install(ctx: Context) {
+        if (state == State.DOWNLOADING || state == State.INSTALLING) return
+        val app = ctx.applicationContext
+        state = State.DOWNLOADING
+        thread(name = "update-install") {
+            try {
+                val apk = File(app.cacheDir, "update.apk")
+                httpDownload(BASE + "ava-remote-companion.apk?v=$availableCode", apk)
+                state = State.INSTALLING
+
+                val installer = app.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+                params.setAppPackageName(app.packageName)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    // Lets later updates install without a prompt once this app installed itself
+                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                }
+                val sessionId = installer.createSession(params)
+                installer.openSession(sessionId).use { session ->
+                    session.openWrite("base.apk", 0, apk.length()).use { out ->
+                        apk.inputStream().use { it.copyTo(out) }
+                        session.fsync(out)
+                    }
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    val pi = PendingIntent.getBroadcast(app, sessionId, Intent(app, UpdateReceiver::class.java), flags)
+                    session.commit(pi.intentSender)
+                }
+            } catch (e: Exception) {
+                state = State.FAILED
+                message = "Update failed (${e.message})"
+            }
+        }
+    }
+
+    private fun open(url: String): HttpURLConnection {
+        var u = URL(url)
+        repeat(5) {
+            val c = u.openConnection() as HttpURLConnection
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.instanceFollowRedirects = false
+            c.setRequestProperty("User-Agent", "AvaRemoteCompanion")
+            val code = c.responseCode
+            if (code in 300..399) {
+                val loc = c.getHeaderField("Location") ?: throw IllegalStateException("bad redirect")
+                c.disconnect()
+                u = URL(u, loc)
+                if (u.protocol != "https") throw IllegalStateException("insecure redirect")
+                return@repeat
+            }
+            if (code != 200) throw IllegalStateException("HTTP $code")
+            return c
+        }
+        throw IllegalStateException("too many redirects")
+    }
+
+    private fun httpGetText(url: String): String = open(url).inputStream.bufferedReader().use { it.readText() }
+
+    private fun httpDownload(url: String, dest: File) {
+        open(url).inputStream.use { input -> dest.outputStream().use { input.copyTo(it) } }
+    }
+
+    internal fun onInstallResult(ctx: Context, status: Int, msg: String?, confirm: Intent?) {
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                // Android wants the user to confirm this update
+                confirm?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+            PackageInstaller.STATUS_SUCCESS -> { state = State.UP_TO_DATE }
+            else -> {
+                state = State.FAILED
+                message = "Update failed: ${msg ?: "status $status"}"
+            }
+        }
+    }
+}
+
+class UpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        val confirm: Intent? = if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_INTENT)
+        }
+        Updater.onInstallResult(context, status, msg, confirm)
+    }
+}

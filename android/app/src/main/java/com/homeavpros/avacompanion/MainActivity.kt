@@ -38,6 +38,8 @@ class MainActivity : Activity() {
     private lateinit var shareButton: Button
     private lateinit var pinText: TextView
     private lateinit var errorText: TextView
+    private lateinit var updateStatus: TextView
+    private lateinit var updateButton: Button
 
     private val bg = Color.parseColor("#0B0C0F")
     private val surface = Color.parseColor("#141519")
@@ -108,6 +110,15 @@ class MainActivity : Activity() {
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
         column.addView(card3)
 
+        // Updates
+        val card4 = card()
+        card4.addView(label("Updates", 16f, cText, bold = true))
+        updateStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
+        card4.addView(updateStatus)
+        updateButton = button("Check for updates", primary = false) { onUpdateButton() }
+        card4.addView(updateButton)
+        column.addView(card4)
+
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
         column.addView(errorText)
 
@@ -122,7 +133,28 @@ class MainActivity : Activity() {
         override fun run() { refresh(); handler.postDelayed(this, 1000) }
     }
 
-    override fun onResume() { super.onResume(); handler.post(ticker) }
+    override fun onResume() {
+        super.onResume()
+        handler.post(ticker)
+        // Check for a new version each time the app is opened (installs it if allowed and not sharing)
+        Updater.check(this, autoInstall = true)
+    }
+
+    private fun onUpdateButton() {
+        when {
+            Updater.state == Updater.State.AVAILABLE && !Updater.canInstall(this) ->
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            Updater.state == Updater.State.AVAILABLE -> {
+                if (AppState.sharing) startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
+                Updater.install(this)
+            }
+            else -> Updater.check(this, autoInstall = true, force = true)
+        }
+        refresh()
+    }
     override fun onPause() { super.onPause(); handler.removeCallbacks(ticker) }
 
     private fun refresh() {
@@ -143,6 +175,25 @@ class MainActivity : Activity() {
         shareButton.text = if (AppState.sharing) "Stop" else "Start"
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
+
+        val current = "Version ${Updater.installedName(this)}"
+        updateStatus.text = when (Updater.state) {
+            Updater.State.CHECKING -> "$current · checking…"
+            Updater.State.UP_TO_DATE -> "$current · up to date"
+            Updater.State.AVAILABLE -> if (Updater.canInstall(this))
+                "Version ${Updater.availableName} is available."
+            else "Version ${Updater.availableName} is available. Allow this app to install updates (once)."
+            Updater.State.DOWNLOADING -> "Downloading version ${Updater.availableName}…"
+            Updater.State.INSTALLING -> "Installing… confirm on screen if Android asks."
+            Updater.State.FAILED -> "$current · ${Updater.message ?: "update check failed"}"
+            Updater.State.IDLE -> current
+        }
+        updateButton.text = when {
+            Updater.state == Updater.State.AVAILABLE && !Updater.canInstall(this) -> "Allow updates"
+            Updater.state == Updater.State.AVAILABLE -> "Update now"
+            else -> "Check for updates"
+        }
+        updateButton.isEnabled = Updater.state != Updater.State.DOWNLOADING && Updater.state != Updater.State.INSTALLING
     }
 
     private fun toggleSharing() {
