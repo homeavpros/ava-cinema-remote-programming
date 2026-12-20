@@ -68,9 +68,17 @@ input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px 
 .btn.small { height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; white-space: nowrap; flex: none; }
 #updateText { min-width: 0; }
 body.hasUpdate .setupInner { padding-top: 76px; }
+body.hasUpdate .cornerTools { top: 64px; }
 #mirror .updateBar { position: static; transform: none; margin: 10px auto 0; flex: none; box-shadow: none; }
 
 /* ---------- setup page ---------- */
+#setup { position: relative; }
+.cornerTools { position: absolute; top: 12px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; }
+.cornerMsg { font-size: 12.5px; color: var(--text-2); }
+.cornerMsg.ok { color: var(--green); }
+.cornerMsg.error { color: var(--red); }
+#checkUpdateBtn svg { width: 15px; height: 15px; }
+#checkUpdateBtn.spin svg { animation: spin .8s linear infinite; }
 #setup { min-height: 100%; overflow-y: auto; }
 .setupInner { max-width: 520px; margin: 0 auto; padding: 40px 20px 28px; }
 .hero { text-align: center; margin-bottom: 32px; }

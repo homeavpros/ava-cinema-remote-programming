@@ -1,12 +1,12 @@
 {
-  "version": "2.7.1",
+  "version": "2.7.2",
   "minShell": "2.2.0",
-  "notes": "Keypad screen shown turned 180°",
+  "notes": "Check for updates button on the Devices page",
   "files": {
-    "server.js": "2b74815ef4449680c2c423d1ea7bd016a80133596e65d102cc386901577ffb90",
-    "package.json": "1fbb9021bf4fe114eee6f210651813fc0cb1934f60b48022cabee8196471d1f2",
-    "public/app.js": "e5913e88ba65dc2f0b3336f2f5d9d5c6485b631ad02ae24f463d1a14360c72c8",
-    "public/index.html": "027426112559518b020ca5c498a74e99a3e268b4561bd9dafd103614378386dc",
-    "public/style.css": "c5401d560528a2d76d0cd322683b3475b25589b7fad2328ab74f06006100bd98"
+    "server.js": "d4139548211f21273546fab522359da85eb0415bdc92f5b4f6c8ae2111f756be",
+    "package.json": "14be00f1ab30122f7699d24a3718e7d98fd7bd2a9655150b0803b1fcd6f14466",
+    "public/app.js": "723617e98308bb14a23328460d585c171fadbd18a54424bfc2947dff2047bd78",
+    "public/index.html": "94e923b9b5ed3d78708db0acc5eb9875b9b45e1b64b58be65fac38b74e56a6c0",
+    "public/style.css": "902da702456628335654fbea2d6bcf3d279cf954421250d75b55d091a5ff9078"
   }
 }

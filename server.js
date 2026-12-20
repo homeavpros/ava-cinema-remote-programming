@@ -643,9 +643,9 @@ async function liveVersion() {
   try { return JSON.parse(await readFile(path.join(liveDir(), "manifest.json"), "utf8")).version; } catch { return null; }
 }
 
-async function updateStatus() {
+async function updateStatus(force = false) {
   if (!electron?.app) return { current: APP_VERSION, available: null };
-  const m = await remoteManifest();
+  const m = await remoteManifest(force);
   const installerVersion = electron.app.getVersion();
   const available = newerVersion(m.version, APP_VERSION) ? m.version : null;
   return {
@@ -725,7 +725,7 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "GET" && url.pathname === "/api/update") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
-      return sendJson(res, 200, await updateStatus());
+      return sendJson(res, 200, await updateStatus(url.searchParams.get("force") === "1"));
     }
     if (req.method === "POST" && url.pathname === "/api/update") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });

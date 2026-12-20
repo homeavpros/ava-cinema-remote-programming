@@ -158,11 +158,11 @@ setInterval(() => { if (!setupEl.hidden) refreshDevices(); }, 4000);
 refreshDevices();
 // ---------- "Update now" ----------
 
-async function checkUpdate() {
+async function checkUpdate(force = false) {
   try {
-    const u = await api("/api/update");
+    const u = await api("/api/update" + (force ? "?force=1" : ""));
     const bar = $("updateBar");
-    if (!u.available) { bar.hidden = true; document.body.classList.remove("hasUpdate"); return; }
+    if (!u.available) { bar.hidden = true; document.body.classList.remove("hasUpdate"); return u; }
     $("updateText").textContent = u.needsInstaller
       ? `Version ${u.available} is available. It needs the new installer.`
       : `Version ${u.available} is available${u.notes ? ": " + u.notes : "."}`;
@@ -172,8 +172,37 @@ async function checkUpdate() {
     bar.hidden = false;
     document.body.classList.add("hasUpdate");
     layoutScreens();
-  } catch {}
+    return u;
+  } catch (e) {
+    if (force) throw e;
+  }
 }
+
+// "Check for updates" button (top-right of the Devices page)
+$("checkUpdateBtn").onclick = async () => {
+  const btn = $("checkUpdateBtn"), msg = $("checkUpdateMsg");
+  btn.disabled = true;
+  btn.classList.add("spin");
+  msg.className = "cornerMsg";
+  msg.textContent = "Checking…";
+  try {
+    const u = await checkUpdate(true);
+    if (u && u.available) {
+      msg.textContent = `Version ${u.available} is available`;
+    } else {
+      msg.className = "cornerMsg ok";
+      msg.textContent = `You're up to date (version ${u?.current || "?"})`;
+    }
+  } catch (e) {
+    msg.className = "cornerMsg error";
+    msg.textContent = "Couldn't check for updates. Check your internet connection.";
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("spin");
+    clearTimeout(btn._t);
+    btn._t = setTimeout(() => { msg.textContent = ""; }, 8000);
+  }
+};
 
 $("updateBtn").onclick = async () => {
   const btn = $("updateBtn");
