@@ -215,7 +215,7 @@ const KEYMAP = {
 };
 
 class ScreenView {
-  constructor(serial, display, label, width, height) {
+  constructor(serial, display, label, width, height, deviceKey) {
     this.serial = serial;
     this.display = display;
     this.decoder = null;
@@ -239,10 +239,26 @@ class ScreenView {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.overlay = document.createElement("div");
     this.overlay.className = "overlay";
+    this.deviceKey = (deviceKey || serial).replace(/[^\w.-]/g, "_");
+    this.loadView();
+    const tools = document.createElement("div");
+    tools.className = "screenTools";
+    const rotBtn = document.createElement("button");
+    rotBtn.title = "Rotate";
+    rotBtn.setAttribute("aria-label", "Rotate this screen");
+    rotBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+    rotBtn.onclick = () => this.setView((this.rotation + 90) % 360, this.mirror);
+    const flipBtn = document.createElement("button");
+    flipBtn.title = "Flip";
+    flipBtn.setAttribute("aria-label", "Flip this screen");
+    flipBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7L3 12l5 5V7z"/><path d="M16 7l5 5-5 5V7z"/></svg>';
+    flipBtn.onclick = () => this.setView(this.rotation, !this.mirror);
+    tools.append(rotBtn, flipBtn);
+
     this.notice = document.createElement("div");
     this.notice.className = "screenNotice";
     this.notice.hidden = true;
-    this.el.append(this.canvas, this.overlay, this.notice);
+    this.el.append(this.canvas, this.overlay, this.notice, tools);
     this.showOverlay("Connecting…");
     this.bindInput();
   }
@@ -337,13 +353,7 @@ class ScreenView {
     }
     this.decoder = new VideoDecoder({
       output: (frame) => {
-        const w = frame.displayWidth, h = frame.displayHeight;
-        if (this.canvas.width !== w || this.canvas.height !== h) {
-          this.canvas.width = w;
-          this.canvas.height = h;
-          layoutScreens();
-        }
-        this.ctx.drawImage(frame, 0, 0, w, h);
+        this.paint(frame, frame.displayWidth, frame.displayHeight);
         frame.close();
         if (!this.overlay.hidden && !this.failed) {
           this.overlay.hidden = true;
@@ -402,13 +412,7 @@ class ScreenView {
     createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }))
       .then((bmp) => {
         // Keep tap coordinates in the screen's real size (given in "ready")
-        const w = this.realWidth || bmp.width, h = this.realHeight || bmp.height;
-        if (this.canvas.width !== w || this.canvas.height !== h) {
-          this.canvas.width = w;
-          this.canvas.height = h;
-          layoutScreens();
-        }
-        this.ctx.drawImage(bmp, 0, 0, w, h);
+        this.paint(bmp, this.realWidth || bmp.width, this.realHeight || bmp.height);
         bmp.close();
         if (!this.overlay.hidden && !this.failed) { this.overlay.hidden = true; updateLiveChip(); }
       })
@@ -416,17 +420,72 @@ class ScreenView {
       .finally(() => { this.imageBusy = false; });
   }
 
+  // Draw a frame of the device screen (srcW x srcH), applying this screen's rotate/flip setting
+  paint(src, srcW, srcH) {
+    if (src !== this.raw) {
+      if (!this.raw) this.raw = document.createElement("canvas");
+      if (this.raw.width !== srcW || this.raw.height !== srcH) { this.raw.width = srcW; this.raw.height = srcH; }
+      this.raw.getContext("2d").drawImage(src, 0, 0, srcW, srcH);
+      src = this.raw;
+    }
+    this.srcW = srcW;
+    this.srcH = srcH;
+    const rot = this.rotation, swap = rot === 90 || rot === 270;
+    const cw = swap ? srcH : srcW, ch = swap ? srcW : srcH;
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
+      layoutScreens();
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.mirror) { ctx.translate(cw, 0); ctx.scale(-1, 1); }
+    if (rot === 90) { ctx.translate(cw, 0); ctx.rotate(Math.PI / 2); }
+    else if (rot === 180) { ctx.translate(cw, ch); ctx.rotate(Math.PI); }
+    else if (rot === 270) { ctx.translate(0, ch); ctx.rotate(-Math.PI / 2); }
+    ctx.drawImage(src, 0, 0, srcW, srcH);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  // Mouse position -> position on the device's own screen (undoing rotate/flip)
   toDevice(e) {
     const c = this.canvas;
     const r = c.getBoundingClientRect();
-    const x = Math.round(((e.clientX - r.left) / r.width) * c.width);
-    const y = Math.round(((e.clientY - r.top) / r.height) * c.height);
+    let cx = ((e.clientX - r.left) / r.width) * c.width;
+    let cy = ((e.clientY - r.top) / r.height) * c.height;
+    const sw = this.srcW || c.width, sh = this.srcH || c.height;
+    if (this.mirror) cx = c.width - 1 - cx;
+    let x = cx, y = cy;
+    if (this.rotation === 90) { x = cy; y = sh - 1 - cx; }
+    else if (this.rotation === 180) { x = sw - 1 - cx; y = sh - 1 - cy; }
+    else if (this.rotation === 270) { x = sw - 1 - cy; y = cx; }
     return {
-      x: Math.max(0, Math.min(c.width - 1, x)),
-      y: Math.max(0, Math.min(c.height - 1, y)),
-      w: c.width,
-      h: c.height,
+      x: Math.max(0, Math.min(sw - 1, Math.round(x))),
+      y: Math.max(0, Math.min(sh - 1, Math.round(y))),
+      w: sw,
+      h: sh,
     };
+  }
+
+  // ----- rotate / flip, remembered per device screen -----
+  get viewKey() { return `view:${this.deviceKey}:${this.display}`; }
+
+  loadView() {
+    let v = {};
+    try { v = JSON.parse(localStorage.getItem(this.viewKey) || "{}"); } catch {}
+    this.rotation = [0, 90, 180, 270].includes(v.rotation) ? v.rotation : 0;
+    this.mirror = !!v.mirror;
+  }
+
+  saveView() {
+    try { localStorage.setItem(this.viewKey, JSON.stringify({ rotation: this.rotation, mirror: this.mirror })); } catch {}
+  }
+
+  setView(rotation, mirror) {
+    this.rotation = rotation;
+    this.mirror = mirror;
+    this.saveView();
+    if (this.raw && this.srcW) this.paint(this.raw, this.srcW, this.srcH); // show it right away
   }
 
   bindInput() {
@@ -545,7 +604,7 @@ async function startMirror(serial, model) {
   if (mirrorEl.hidden) return; // disconnected meanwhile
 
   screens.innerHTML = "";
-  views = displays.map((d) => new ScreenView(serial, d.id, labelFor(d, displays), d.width, d.height));
+  views = displays.map((d) => new ScreenView(serial, d.id, labelFor(d, displays), d.width, d.height, model || serial));
   for (const v of views) {
     screens.append(v.el);
     v.connect();

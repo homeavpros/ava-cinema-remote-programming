@@ -1,12 +1,12 @@
 {
-  "version": "2.6.1",
+  "version": "2.7.0",
   "minShell": "2.2.0",
-  "notes": "Shows why a screen can't be displayed",
+  "notes": "Rotate and flip buttons for each screen",
   "files": {
     "server.js": "2b74815ef4449680c2c423d1ea7bd016a80133596e65d102cc386901577ffb90",
-    "package.json": "ba715a0b1cf3af7a9f3d72a900af6c7ebc75c85dacfc4e395b47da1b28beb6d9",
-    "public/app.js": "21d9eb311a92f9fb4a9b39b13ddd3a493e117abb00dfd20536b62da2160686ae",
+    "package.json": "1233db3c67e284345358b0990af1236e3e05edf2a49aa998615faf529b31241a",
+    "public/app.js": "d4bbb7a48c3e456b9b4097a3a14a119f3c5871f6d3da9498cf72deffdcc1ad1b",
     "public/index.html": "027426112559518b020ca5c498a74e99a3e268b4561bd9dafd103614378386dc",
-    "public/style.css": "c5401d560528a2d76d0cd322683b3475b25589b7fad2328ab74f06006100bd98"
+    "public/style.css": "420d193dae384ff26493cea16b7f49efe552b6cd4e2190e4223d19650af7e2f6"
   }
 }
