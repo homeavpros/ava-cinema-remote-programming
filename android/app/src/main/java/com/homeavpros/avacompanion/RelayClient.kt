@@ -52,9 +52,14 @@ object RelayClient {
     fun setRelayUrl(ctx: Context, url: String) {
         if (!url.startsWith("https://") && !url.startsWith("http://127.0.0.1")) return
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString("relayUrl", null) == url) return
+        if (prefs.getString("relayUrl", null) == url) {
+            if (!running && AppState.sharing) start(ctx)
+            return
+        }
         prefs.edit().putString("relayUrl", url).apply()
-        if (running) { stop(); start(ctx) }
+        // Start using it right away if we're sharing (not only on the next Start)
+        if (running) stop()
+        if (AppState.sharing) start(ctx)
     }
 
     fun clear(ctx: Context) {
