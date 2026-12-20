@@ -1,7 +1,9 @@
 package com.homeavpros.avacompanion
 
 import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -192,6 +194,25 @@ object RelayClient {
                 }
             })
         }
+    }
+
+    /**
+     * Make a short code a new computer can type to find this remote on the relay
+     * (valid 15 minutes). Runs network I/O: call from a background thread.
+     * Returns the code like "K7QM-2XPA", or throws with a readable message.
+     */
+    fun makeAddCode(ctx: Context): String {
+        val url = relayUrl(ctx)?.trimEnd('/') ?: throw IllegalStateException("Save your relay address first.")
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val rnd = SecureRandom()
+        val code = (1..8).map { alphabet[rnd.nextInt(alphabet.length)] }.joinToString("")
+        val body = JSONObject().put("code", code).put("room", room(ctx)).toString()
+            .toRequestBody("application/json".toMediaType())
+        http.newCall(Request.Builder().url("$url/pair").post(body).build()).execute().use { r ->
+            if (r.code == 404) throw IllegalStateException("Your relay doesn't support codes yet. Update the relay.")
+            if (!r.isSuccessful) throw IllegalStateException("The relay answered HTTP ${r.code}.")
+        }
+        return code.substring(0, 4) + "-" + code.substring(4)
     }
 
     fun summary(): String {

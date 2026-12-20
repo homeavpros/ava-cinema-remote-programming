@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private lateinit var keysText: TextView
     private lateinit var relayInput: EditText
     private lateinit var relayStatus: TextView
+    private lateinit var addCodeText: TextView
+    private lateinit var addCodeButton: Button
     private lateinit var updateButton: Button
 
     private val bg = Color.parseColor("#0B0C0F")
@@ -161,6 +163,26 @@ class MainActivity : Activity() {
             }
             refresh()
         })
+        addCodeText = label("", 13f, muted).apply { setPadding(0, dp(12), 0, dp(6)); setTextIsSelectable(true); visibility = View.GONE }
+        cardRelay.addView(addCodeText)
+        addCodeButton = button("Add this remote to a computer", primary = false) {
+            addCodeText.visibility = View.VISIBLE
+            addCodeText.setTextColor(muted)
+            addCodeText.text = "Making a code…"
+            Thread {
+                val result = try {
+                    val code = RelayClient.makeAddCode(this)
+                    "On the computer, under Away from home → Add a remote with a code, type:\n\n$code\n\nValid for 15 minutes. Then click Open and enter the PIN below (Pairing PIN)."
+                } catch (e: Exception) {
+                    "Couldn't make a code: ${e.message}"
+                }
+                runOnUiThread {
+                    addCodeText.text = result
+                    addCodeText.setTextColor(if (result.startsWith("Couldn't")) amber else cText)
+                }
+            }.start()
+        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
+        cardRelay.addView(addCodeButton)
         column.addView(cardRelay)
 
         // Updates
@@ -255,6 +277,7 @@ class MainActivity : Activity() {
             else -> "Relay: ${RelayClient.state}\nAddress: ${relayUrl.removePrefix("https://")}\n${RelayClient.summary()}"
         }
         relayStatus.setTextColor(if (AppState.sharing && RelayClient.state == "Connected") green else muted)
+        addCodeButton.visibility = if (relayUrl != null) View.VISIBLE else View.GONE
         keysText.text = if (AppState.recentKeys.isEmpty()) {
             if (isAccessibilityOn()) "(nothing yet)" else "Turn on control above first."
         } else AppState.recentKeys.joinToString("\n")

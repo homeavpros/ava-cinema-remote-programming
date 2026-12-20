@@ -1021,6 +1021,38 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
+    if (req.method === "POST" && url.pathname === "/api/relay/add") {
+      // Add a remote that has never been on this network, using the code it shows
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const base = relayUrl();
+      if (!base) return sendJson(res, 400, { error: "Save your relay address first." });
+      const { code } = await readBody(req);
+      const c = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(c)) return sendJson(res, 400, { error: "Enter the 8-character code shown on the remote, like K7QM-2XPA." });
+      let room;
+      try {
+        const r = await doFetch(base.replace(/\/+$/, "") + "/pair?code=" + c);
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 404) return sendJson(res, 400, { error: "That code wasn't found or has expired. Make a new one on the remote." });
+        if (r.status === 429) return sendJson(res, 400, { error: "Too many tries. Wait a few minutes and try again." });
+        if (!r.ok || !j.room) return sendJson(res, 400, { error: "Your relay doesn't support codes yet, or couldn't be reached." });
+        room = j.room;
+      } catch {
+        return sendJson(res, 400, { error: "Couldn't reach the relay." });
+      }
+      const target = { relayRoom: room };
+      const info = await probeCompanion(target);
+      if (!info || !info.id) {
+        return sendJson(res, 400, { error: "The code is right, but the remote didn't answer. Make sure the companion app is sharing, then try again." });
+      }
+      const id = String(info.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+      const displays = Array.isArray(info.displays) && info.displays.length
+        ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
+        : [{ id: 0, width: 0, height: 0 }];
+      await rememberRemote(id, { name: String(info.name || "AVA Remote").slice(0, 80), room, displays });
+      companions.set(id, { id, name: String(info.name || "AVA Remote").slice(0, 80), relayRoom: room, viaAddress: "relay", displays, seen: Date.now() });
+      return sendJson(res, 200, { name: info.name || "AVA Remote" });
+    }
     if (url.pathname === "/api/relay") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       if (req.method === "POST") {

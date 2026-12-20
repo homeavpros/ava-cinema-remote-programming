@@ -94,6 +94,7 @@ function renderRelay(r) {
   const text = $("relayText"), steps = $("relaySteps"), list = $("relayRemotes");
   if (document.activeElement !== $("relayInput")) $("relayInput").value = r.url ? r.url.replace(/^https:\/\//, "") : "";
   list.innerHTML = "";
+  $("addCodeForm").hidden = !r.url;
   if (!r.url) {
     text.textContent = "Reach the companion app from anywhere through your own free relay on Cloudflare.";
     steps.hidden = false;
@@ -128,7 +129,7 @@ function renderRelay(r) {
   if (!(r.remotes || []).length) {
     msgEl.className = "msg";
     msgEl.textContent = "No remotes set up yet. At home, open the remote here once (with the companion app sharing).";
-  } else if (r.reachable && r.remotes.some((x) => !x.online) && !/^Saved|^Checking/.test(msgEl.textContent)) {
+  } else if (r.reachable && r.remotes.some((x) => !x.online) && !/^Saved|^Checking|^Added|^Looking/.test(msgEl.textContent) && !msgEl.classList.contains("error")) {
     msgEl.className = "msg";
     const why = r.remotes.find((x) => !x.online && x.reason)?.reason;
     msgEl.textContent = (why ? why + ". " : "Not online? ") +
@@ -157,6 +158,27 @@ $("relayForm").onsubmit = async (e) => {
     msg.textContent = err.message;
   }
 };
+$("addCodeForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $("relayMsg"), btn = e.target.querySelector("button");
+  msg.className = "msg";
+  msg.textContent = "Looking for the remote…";
+  btn.disabled = true;
+  try {
+    const { name } = await api("/api/relay/add", { code: $("addCodeInput").value });
+    $("addCodeInput").value = "";
+    msg.className = "msg ok";
+    msg.textContent = `Added ${name}. It's under Devices now. Click Open and enter the PIN shown on the remote.`;
+    refreshDevices();
+    refreshRelay();
+  } catch (err) {
+    msg.className = "msg error";
+    msg.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
 refreshRelay();
 setInterval(() => { if (!setupEl.hidden) refreshRelay(); }, 5000);
 

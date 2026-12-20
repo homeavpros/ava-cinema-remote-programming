@@ -1,12 +1,12 @@
 {
-  "version": "2.11.1",
+  "version": "2.12.0",
   "minShell": "2.2.0",
-  "notes": "Clearer message when the relay can't find a remote",
+  "notes": "Add a remote from anywhere with a code",
   "files": {
-    "server.js": "3577a91f6c51123a91c6d5ba23888e4be2f0b30dc1f807efbe83bf9014225110",
-    "package.json": "ffee2271aaf34f1d4c52ea8c6b355e07d53205e2af8f126718baa12603148242",
-    "public/app.js": "75ffcbd1a1ce265a0c6a6480fa021a99c8f4dc317afa700cfd4626db1f1b6fa9",
-    "public/index.html": "9e7e7dce941b7b0ec0f3fdf0a83917c327b78eb6accc187faf3f7e7cf86a1440",
+    "server.js": "4434fc0f271ae48cb3340f5a1db80272def17f69f4dbc9e04c730188c0353e87",
+    "package.json": "79747318983332503f0ed5ccce05ba9af1d731ac364f350bcaf28a98b6bb34b2",
+    "public/app.js": "0685bdcdd781dc949bb56d1ca5d8f7134b44491745f4e955108d409f1f1f8ab8",
+    "public/index.html": "7cd63c64052c10c9502b969d371e2951a8bffca90b0eff673cbc04bbb1bfd125",
     "public/style.css": "ae7e7474e0ee2708daa228e6bde1142a7c1c495f595799e2c6afccce88305b65"
   }
 }
