@@ -31,10 +31,7 @@ class MainActivity : Activity() {
     private val REQUEST_CAPTURE = 1
     private val handler = Handler(Looper.getMainLooper())
 
-    private lateinit var accessStatus: TextView
-    private lateinit var accessButton: Button
     private lateinit var restrictedHelp: TextView
-    private lateinit var appInfoButton: Button
     private lateinit var fixButton: Button
     private lateinit var shareStatus: TextView
     private lateinit var shareButton: Button
@@ -202,51 +199,19 @@ class MainActivity : Activity() {
 
         // ---------- Allow control page ----------
         val acc = subPage("Allow control (once)", "options")
-        accessStatus = label("", 15f, muted, bold = true).apply { setPadding(0, 0, 0, dp(12)) }
-        acc.addView(accessStatus)
         val accCard = card()
-        accCard.addView(label("To let your computer tap and press buttons on this remote, turn on the accessibility option for “AVA Remote Companion”:", 14f, cText).apply { setPadding(0, 0, 0, dp(10)) })
-        accCard.addView(label(
-            "1.  Tap Open Accessibility settings below.\n" +
-            "2.  Find “AVA Remote Companion” (it may be under Downloaded apps or Installed services).\n" +
-            "3.  Tap it and switch it on.\n" +
-            "4.  Tap Allow when Android asks, then come back to this app.",
-            14f, muted
-        ).apply { setLineSpacing(dp(4).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) })
-        accessButton = button("Open Accessibility settings") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-        accCard.addView(accessButton)
-        acc.addView(accCard)
-        val restrictedCard = card()
         restrictedHelp = label(
-            "Switch grayed out (“Restricted setting”)? Tap Fix restricted setting: the app reinstalls itself the way an app store would, then try the switch again. Or use Open app info → ⋮ → “Allow restricted settings” if your remote shows it.",
-            13f, muted
-        ).apply { setPadding(0, 0, 0, dp(10)) }
-        restrictedCard.addView(restrictedHelp)
-        appInfoButton = button("Open app info", primary = false) {
-            startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-        restrictedCard.addView(appInfoButton)
-        fixButton = button("Fix restricted setting", primary = false) {
-            if (!Updater.canInstall(this)) {
-                AppState.lastError = "First allow this app to install apps (the switch on the next screen), then tap Fix again."
-                startActivity(
-                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } else {
-                AppState.lastError = null
-                if (AppState.sharing) startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
-                Updater.reinstallAsStore(this)
-            }
-            refresh()
-        }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) }
-        restrictedCard.addView(fixButton)
-        acc.addView(restrictedCard)
+            "Tap Fix restricted setting below.\n\n" +
+            "On the next page, turn on “Allow from this source”, then press Back to return here. " +
+            "The app then reinstalls itself (this takes a few seconds and the app closes).\n\n" +
+            "Open the app again: Accessibility settings open by themselves. Tap “AVA Remote Companion”, switch it on and tap Allow.",
+            14f, cText
+        ).apply { setLineSpacing(dp(3).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) }
+        restrictedHelp.tag = restrictedHelp.text.toString()
+        accCard.addView(restrictedHelp)
+        fixButton = button("Fix restricted setting") { startFix() }
+        accCard.addView(fixButton)
+        acc.addView(accCard)
         pages["access"] = scroll(acc)
 
         // ---------- Different relay page ----------
@@ -327,6 +292,40 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Fix the "Restricted setting": allow installs (once), reinstall like an app store, then open Accessibility. */
+    private fun startFix() {
+        val prefs = getSharedPreferences("companion", Context.MODE_PRIVATE)
+        if (!Updater.canInstall(this)) {
+            prefs.edit().putBoolean("fixWaitingForInstallPermission", true).apply()
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, android.net.Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return
+        }
+        prefs.edit().putBoolean("fixWaitingForInstallPermission", false).putBoolean("openAccessibilityNext", true).apply()
+        AppState.lastError = null
+        if (AppState.sharing) startService(Intent(this, StreamService::class.java).setAction(StreamService.ACTION_STOP))
+        Updater.reinstallAsStore(this)
+        refresh()
+    }
+
+    /** Called when the app comes back to the front: carry on with the fix where it left off. */
+    private fun continueFix() {
+        val prefs = getSharedPreferences("companion", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("fixWaitingForInstallPermission", false) && Updater.canInstall(this)) {
+            startFix()
+            return
+        }
+        if (prefs.getBoolean("openAccessibilityNext", false) &&
+            Updater.state != Updater.State.DOWNLOADING && Updater.state != Updater.State.INSTALLING) {
+            prefs.edit().putBoolean("openAccessibilityNext", false).apply()
+            if (!isAccessibilityOn()) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+
     private fun makeAddCode() {
         addCodeText.setTextColor(muted)
         addCodeText.text = "Making a code…"
@@ -361,6 +360,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         handler.post(ticker)
+        continueFix()
         // Check for a new version each time the app is opened (installs it if allowed and not sharing)
         Updater.check(this, autoInstall = true)
     }
@@ -390,12 +390,9 @@ class MainActivity : Activity() {
         val hideKb = AppState.hideKeyboardWhenConnected(this)
         keyboardMenuButton.text = "Hide keyboard while connected   ·   " + (if (hideKb) "On" else "Off")
         keyboardMenuButton.setTextColor(if (hideKb) green else muted)
-        accessStatus.text = if (accessOn) "✓ On. Your computer can control this remote." else "Off"
-        accessStatus.setTextColor(if (accessOn) green else amber)
-        restrictedHelp.visibility = if (accessOn) View.GONE else View.VISIBLE
-        appInfoButton.visibility = if (accessOn) View.GONE else View.VISIBLE
+        restrictedHelp.text = if (accessOn) "✓ Control is on. Your computer can control this remote." else restrictedHelp.tag as? String ?: restrictedHelp.text
+        restrictedHelp.setTextColor(if (accessOn) green else cText)
         fixButton.visibility = if (accessOn) View.GONE else View.VISIBLE
-        (restrictedHelp.parent as View).visibility = if (accessOn) View.GONE else View.VISIBLE
         fixButton.isEnabled = Updater.state != Updater.State.DOWNLOADING && Updater.state != Updater.State.INSTALLING
 
         val computer = AppState.connectedComputer
