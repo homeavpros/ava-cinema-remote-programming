@@ -1,0 +1,50 @@
+name: Build companion Android app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk ava-remote-companion.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ava-remote-companion
+          path: ava-remote-companion.apk
+
+      - name: Publish to the "companion-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view companion-latest >/dev/null 2>&1 || \
+            gh release create companion-latest --title "AVA Remote Companion (Android app)" \
+              --notes "Install this on the AVA Cinema Remote. Download ava-remote-companion.apk below."
+          gh release upload companion-latest ava-remote-companion.apk --clobber
