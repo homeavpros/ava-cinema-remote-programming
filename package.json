@@ -52,6 +52,32 @@
       "uninstallerIcon": "build/icon.ico",
       "license": "build/license.txt"
     },
-    "publish": null
+    "publish": null,
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities",
+      "artifactName": "AVA-Cinema-Remote-Companion-Desktop-${version}-mac.${ext}",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Finds your AVA Cinema Remote on your Wi-Fi and connects to it.",
+        "NSBonjourServices": [
+          "_adb-tls-connect._tcp",
+          "_adb-tls-pairing._tcp"
+        ]
+      }
+    },
+    "dmg": {
+      "title": "AVA Cinema Remote Companion Desktop ${version}",
+      "writeUpdateInfo": false
+    }
   }
 }

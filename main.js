@@ -289,7 +289,16 @@ function setupAutoUpdates() {
 // ---------- app lifecycle ----------
 
 async function boot() {
-  Menu.setApplicationMenu(null);
+  if (process.platform === "darwin") {
+    // Macs need a menu for Cmd+C / Cmd+V in text boxes and Cmd+Q to quit
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { role: "appMenu" },
+      { role: "editMenu" },
+      { role: "windowMenu" },
+    ]));
+  } else {
+    Menu.setApplicationMenu(null);
+  }
   win = new BrowserWindow({
     width: 720,
     height: 1000,

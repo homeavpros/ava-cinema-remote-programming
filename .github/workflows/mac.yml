@@ -1,0 +1,43 @@
+name: Build desktop app for Mac
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "main.js"
+      - "build/**"
+      - ".github/workflows/mac.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      # Not signed with an Apple Developer ID: electron-builder signs it "ad hoc" so it runs on Apple Silicon
+      - name: Build the .dmg (Apple Silicon + Intel)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --mac --publish never
+
+      - name: Publish to the "mac-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DMG=$(ls dist/*-mac.dmg | head -1)
+          cp "$DMG" AVA-Cinema-Remote-Companion-Desktop-mac.dmg
+          gh release view mac-latest >/dev/null 2>&1 || \
+            gh release create mac-latest --title "AVA Cinema Remote Companion Desktop (Mac)" \
+              --notes "Download AVA-Cinema-Remote-Companion-Desktop-mac.dmg below. Works on Apple Silicon and Intel Macs."
+          gh release upload mac-latest AVA-Cinema-Remote-Companion-Desktop-mac.dmg --clobber
