@@ -156,13 +156,6 @@ class MainActivity : Activity() {
         cardRelay.addView(relayStatus)
         column.addView(cardRelay)
 
-        // Screens (helps when the keypad doesn't show on the computer)
-        val card5 = card()
-        card5.addView(label("Screens", 16f, cText, bold = true))
-        screensText = label("", 13f, muted).apply { setPadding(0, dp(4), 0, 0); setTextIsSelectable(true) }
-        card5.addView(screensText)
-        column.addView(card5)
-
         // Keypad test: shows what physical keypad buttons send
         val card6 = card()
         card6.addView(label("Keypad test", 16f, cText, bold = true))
@@ -192,7 +185,19 @@ class MainActivity : Activity() {
         updatesMenuButton = menuButton("Check for updates") { showPage("updates"); onUpdateButton() }
         opts.addView(updatesMenuButton)
         opts.addView(menuButton("Add this remote to a computer") { showPage("add"); makeAddCode() })
+        opts.addView(menuButton("Odds & Ends") { showPage("odds") })
         pages["options"] = scroll(opts)
+
+        // ---------- Odds & Ends page ----------
+        val odds = subPage("Odds & Ends", "options")
+        // Screens (helps when the keypad doesn't show on the computer)
+        val card5 = card()
+        card5.addView(label("Screens", 16f, cText, bold = true))
+        screensText = label("", 13f, muted).apply { setPadding(0, dp(4), 0, 0); setTextIsSelectable(true) }
+        card5.addView(screensText)
+        odds.addView(card5)
+
+        pages["odds"] = scroll(odds)
 
         // ---------- Updates page ----------
         val upd = subPage("Updates", "options")
