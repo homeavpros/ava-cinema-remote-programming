@@ -209,10 +209,11 @@ class MainActivity : Activity() {
         val accCard = card()
         accCard.addView(label(
             "Control lets your computer tap and press buttons on this remote.\n\n" +
-            "Open your device's Apps settings below, find “AVA Remote Companion”, and turn on its Accessibility / control permission.",
+            "Tap below to open this app's settings, then turn on its Accessibility / control permission. " +
+            "If the switch is grayed out, use the ⋮ menu (top right) → “Allow restricted settings” first, then turn it on.",
             14f, cText
         ).apply { setLineSpacing(dp(3).toFloat(), 1f); setPadding(0, 0, 0, dp(14)) })
-        accCard.addView(button("Open Apps settings") { openAppsSettings() })
+        accCard.addView(button("Open app settings") { openAppsSettings() })
         acc.addView(accCard)
         pages["access"] = scroll(acc)
 
@@ -294,9 +295,10 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Open the device's Apps settings (list of installed apps), with fallbacks. */
+    /** Open this app's own settings page (where control + "Allow restricted settings" live), with fallbacks. */
     private fun openAppsSettings() {
         val tries = listOf(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_APPLICATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
