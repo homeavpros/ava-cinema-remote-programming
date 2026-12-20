@@ -200,10 +200,26 @@ class ControlService : AccessibilityService() {
     private fun focusedField(): AccessibilityNodeInfo? =
         rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
 
+    // Our own copy of the text we're typing into the focused field. Fast keystrokes read
+    // this instead of the field, because Android updates the field a moment after each write,
+    // so re-reading it would drop, duplicate or reorder letters.
+    private var shadowText: String = ""
+    private var shadowKey: String? = null
+    private var shadowAt: Long = 0L
+
+    private fun fieldKey(node: AccessibilityNodeInfo): String {
+        val id = node.viewIdResourceName
+        return if (id != null) "${node.windowId}:$id" else "${node.windowId}:focus"
+    }
+
     private fun editText(change: (String) -> String) {
         val node = focusedField() ?: return
-        val current = if (node.isShowingHintText) "" else (node.text?.toString() ?: "")
-        val updated = change(current)
+        val key = fieldKey(node)
+        val now = SystemClock.uptimeMillis()
+        // Use our copy only if it's the same field and we just edited it; otherwise trust the field
+        val base = if (key == shadowKey && now - shadowAt < 4000) shadowText
+            else if (node.isShowingHintText) "" else (node.text?.toString() ?: "")
+        val updated = change(base)
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
         }
@@ -214,6 +230,9 @@ class ControlService : AccessibilityService() {
             putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, updated.length)
         }
         node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+        shadowText = updated
+        shadowKey = key
+        shadowAt = now
     }
 
     private fun pressEnter() {
