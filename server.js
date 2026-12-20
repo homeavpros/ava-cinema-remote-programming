@@ -531,6 +531,7 @@ async function checkRelay(url) {
 
 // Every few seconds, look for remembered remotes through the relay (when not on this Wi-Fi)
 let relayProbing = false;
+const relayErrors = new Map(); // remote id -> why the last relay check failed
 async function probeRelayRemotes() {
   if (relayProbing || !relayUrl()) return;
   relayProbing = true;
@@ -538,8 +539,10 @@ async function probeRelayRemotes() {
     for (const [id, r] of Object.entries(knownRemotes())) {
       const local = companions.get(id);
       if (local && !local.relayRoom && Date.now() - local.seen < 8000) continue; // here on the Wi-Fi
-      const info = await probeCompanion({ relayRoom: r.room });
-      if (!info) { if (companions.get(id)?.relayRoom) companions.get(id).relayOnline = false; continue; }
+      const target = { relayRoom: r.room };
+      const info = await probeCompanion(target);
+      relayErrors.set(id, info ? "" : target.lastError || "no answer");
+      if (!info) continue;
       companions.set(id, {
         id,
         name: String(info.name || r.name || "AVA Remote").slice(0, 80),
@@ -572,8 +575,12 @@ function probeCompanion(address) {
       sock.destroy();
       resolve(result);
     };
-    const timer = setTimeout(() => finish(hello ? { ...hello, displays: null } : null), 4000);
-    sock.on("error", () => finish(null));
+    // Through the relay the first connection can take a while (internet + encryption setup)
+    const timer = setTimeout(() => {
+      if (!hello) t.lastError = "took too long to answer";
+      finish(hello ? { ...hello, displays: null } : null);
+    }, t.relayRoom ? 12000 : 4000);
+    sock.on("error", (e) => { t.lastError = e?.message || "connection failed"; finish(null); });
     sock.on("data", (chunk) => {
       buf = Buffer.concat([buf, chunk]);
       while (buf.length >= 5) {
@@ -934,7 +941,13 @@ const server = createServer(async (req, res) => {
       const remotes = Object.entries(knownRemotes()).map(([id, r]) => {
         const c = companions.get(id);
         const live = !!(c && Date.now() - c.seen < 20000);
-        return { name: r.name, where: live ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi") : "Not online" , online: live };
+        const why = relayErrors.get(id);
+        return {
+          name: r.name,
+          online: live,
+          where: live ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi") : "Not online",
+          reason: live ? "" : why ? (/isn't connected/.test(why) ? "The remote isn't connected to the relay" : `The remote ${why.replace(/\.$/, "")}`) : "",
+        };
       });
       return sendJson(res, 200, { url: u, reachable: u ? await checkRelayCached(u) : null, remotes });
     }

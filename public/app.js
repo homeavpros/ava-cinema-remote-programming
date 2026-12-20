@@ -180,16 +180,19 @@ function renderRelay(r) {
     li.querySelector(".dot").classList.add(rem.online ? "green" : "red");
     li.querySelector(".addr").textContent = rem.name;
     li.querySelector(".state").textContent = rem.where;
+    if (rem.reason) li.title = rem.reason;
     list.append(li);
   }
   const msgEl = $("relayMsg");
   if (!(r.remotes || []).length) {
     msgEl.className = "msg";
     msgEl.textContent = "No remotes set up yet. At home, open the remote here once (with the companion app sharing).";
-  } else if (r.reachable && r.remotes.some((x) => !x.online) && !/Saved|Checking/.test(msgEl.textContent)) {
+  } else if (r.reachable && r.remotes.some((x) => !x.online) && !/^Saved|^Checking/.test(msgEl.textContent)) {
     msgEl.className = "msg";
-    msgEl.textContent = "Not online? On the remote, the companion app must be sharing and show “Away from home: Connected”. If it doesn’t say that, tap Stop and then Start there.";
-  } else if (r.remotes.every((x) => x.online) && /Not online\?/.test(msgEl.textContent)) {
+    const why = r.remotes.find((x) => !x.online && x.reason)?.reason;
+    msgEl.textContent = (why ? why + ". " : "Not online? ") +
+      "On the remote, the companion app must be sharing and show “Away from home: Connected”. If it doesn’t say that, tap Stop and then Start there.";
+  } else if (r.remotes.every((x) => x.online) && /Away from home: Connected/.test(msgEl.textContent)) {
     msgEl.textContent = "";
   }
 }
