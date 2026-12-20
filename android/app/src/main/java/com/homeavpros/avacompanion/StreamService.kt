@@ -118,6 +118,7 @@ class StreamService : Service() {
             AppState.sharing = true
             AppState.lastError = null
             keepAwake()
+            TailscaleManager.start(this) // "Away from home", if switched on
             startEncoder(proj)
             startServer()
             startBeacon()

@@ -33,7 +33,7 @@ jobs:
         working-directory: tailscale
         run: |
           go get tailscale.com@latest
-          go get golang.org/x/mobile/bind@latest
+          go get -tool golang.org/x/mobile/cmd/gobind@latest
           go mod tidy
           go install golang.org/x/mobile/cmd/gomobile@latest
           go install golang.org/x/mobile/cmd/gobind@latest
