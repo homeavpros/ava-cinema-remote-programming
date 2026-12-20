@@ -1,7 +1,7 @@
 {
   "name": "ava-cinema-remote-programming",
   "productName": "AVA Cinema Remote Companion Desktop",
-  "version": "3.2.1",
+  "version": "3.2.2",
   "description": "See and control an AVA Cinema Remote's screens from your computer, at home or away",
   "author": "Remote Mirror",
   "type": "module",

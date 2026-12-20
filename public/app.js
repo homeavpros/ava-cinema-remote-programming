@@ -112,31 +112,32 @@ function renderRelay(r) {
     : r.builtIn
       ? "  Ready. Remotes appear under Devices from anywhere while the companion app is sharing. To add one that’s never been on this Wi-Fi, use the code it shows."
       : "  Your own relay is set up. Remotes appear under Devices from anywhere while the companion app is sharing."));
-  for (const rem of r.remotes || []) {
+  // Online remotes are listed; the rest are tucked into a drop-down below them (red dot, no text)
+  const other = $("otherRemotesList");
+  other.innerHTML = "";
+  const remotes = r.remotes || [];
+  for (const rem of remotes) {
     const li = document.createElement("li");
     li.innerHTML = '<span class="dot"></span><span class="addr"></span><span class="state"></span>';
     li.querySelector(".dot").classList.add(rem.online ? "green" : "red");
     li.querySelector(".addr").textContent = rem.name;
-    li.querySelector(".state").textContent = rem.where;
-    if (rem.reason) {
-      li.title = rem.reason;
-      const why = document.createElement("div");
-      why.className = "why";
-      why.textContent = rem.reason;
-      li.querySelector(".addr").append(why);
+    if (rem.online) {
+      li.querySelector(".state").textContent = rem.where;
+      list.append(li);
+    } else {
+      li.querySelector(".state").remove();
+      other.append(li);
     }
-    list.append(li);
   }
+  const offline = remotes.filter((x) => !x.online).length;
+  $("otherRemotes").hidden = offline === 0;
+  $("otherRemotesSummary").textContent = `Other remotes (${offline})`;
+  list.hidden = offline === remotes.length;
   const msgEl = $("relayMsg");
-  if (!(r.remotes || []).length) {
+  if (!remotes.length) {
     msgEl.className = "msg";
     msgEl.textContent = "No remotes set up yet. At home, open the remote here once (with the companion app sharing).";
-  } else if (r.reachable && r.remotes.some((x) => !x.online) && !/^Saved|^Checking|^Added|^Looking/.test(msgEl.textContent) && !msgEl.classList.contains("error")) {
-    msgEl.className = "msg";
-    const why = r.remotes.find((x) => !x.online && x.reason)?.reason;
-    msgEl.textContent = (why ? why + ". " : "Not online? ") +
-      "On the remote, the companion app must be sharing and show “Away from home: Connected”. If it doesn’t say that, tap Stop and then Start there.";
-  } else if (r.remotes.every((x) => x.online) && /Away from home: Connected/.test(msgEl.textContent)) {
+  } else if (/^No remotes set up|Not online\?|Away from home: Connected/.test(msgEl.textContent)) {
     msgEl.textContent = "";
   }
 }

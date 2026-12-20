@@ -260,3 +260,12 @@ details.alt summary:hover { color: var(--text); }
   .controlBar button span { display: none; }
 }
 .menuPanel .menuWide { width: 100%; margin-top: 8px; justify-content: center; }
+.otherRemotes { margin-top: 10px; }
+.otherRemotes summary {
+  cursor: pointer; list-style: none; font-size: 13.5px; color: var(--text-2);
+  padding: 8px 2px; display: flex; align-items: center; gap: 8px; user-select: none;
+}
+.otherRemotes summary::-webkit-details-marker { display: none; }
+.otherRemotes summary::before { content: "▸"; font-size: 11px; transition: transform .15s; }
+.otherRemotes[open] summary::before { transform: rotate(90deg); }
+.otherRemotes summary:hover { color: var(--text); }
