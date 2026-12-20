@@ -1,12 +1,12 @@
 {
-  "version": "2.8.0",
+  "version": "2.9.0",
   "minShell": "2.2.0",
-  "notes": "Use the companion app away from home with Tailscale",
+  "notes": "Built-in Tailscale: reach your remote from anywhere, nothing extra to install",
   "files": {
-    "server.js": "3b8585de2735aa024c4098ecdcd1872b7d123d95e2758fc4a892ad4fb08c7988",
-    "package.json": "e7eb6187f0ee4c27a1b27d53956f2a0879b374c7ae9f7024a08e88d111d4f355",
-    "public/app.js": "30393a3fd06a664c5476662fff40cc44d0e1bf6e36b64b5e4958aa1c4dc3b8f5",
-    "public/index.html": "c63c20dfc28523a36c65c250ccc252192b6cf9bffcfc2883f5dead724696d60e",
+    "server.js": "45679de7f63e679b3918a4ede50755b176ab86ae6b74b6c2162d40499009b6c4",
+    "package.json": "a876ae7768e531af0463728f8dc5ea8fa5848eae923000f9414664a1172a19dd",
+    "public/app.js": "01a6604003c6bf5d3f806867b99f9d6b023e5c9f8e8d3717bc0b7dba4c7fb1c3",
+    "public/index.html": "2e3f81fc1a917631e8a953452855cdc5607c2100aa2ab9191604a167c88ce8a2",
     "public/style.css": "7511cc0d929afd8c288ebda062c2930c038d623ef0267195396b4e975a2dcd22"
   }
 }

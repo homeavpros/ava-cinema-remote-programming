@@ -36,9 +36,15 @@ The mirror page is also available at http://localhost:8000 while the app is open
 
 Limits: it shows the main screen only (Android doesn't let apps capture the keypad display), screen sharing needs a tap on the remote each time, and Windows may ask you to allow the app on private networks the first time.
 
-### Away from home (Tailscale)
+### Away from home (built-in Tailscale)
 
-Install [Tailscale](https://tailscale.com) on the PC and on the remote and sign in to the same account. In the desktop app, under **Away from home**, add the remote's Tailscale name (or its 100.x.y.z address). The app checks saved remotes every 5 seconds and lists them under Devices when they're reachable. Traffic goes over Tailscale's encrypted connection.
+Both apps include Tailscale, so nothing else needs installing:
+
+1. Desktop app → Devices page → **Away from home** → **Turn on** → **Sign in** (a free Tailscale account: Google, Microsoft, Apple or GitHub).
+2. Companion app → **Away from home** → **Turn on**, then scan the sign-in QR code with your phone and sign in with the **same** account.
+3. While the companion app is sharing, the remote shows under Devices as "via Tailscale" from anywhere.
+
+The desktop part (`tailscale/tsnode`) is downloaded by the app from the `desktop-components` release and checked against `SHA256SUMS`. The Android part (`tailscale/tsmobile`) is built into the APK with gomobile. Both are built by GitHub Actions.
 
 GitHub Actions builds the APK on every change under `android/` (`.github/workflows/android.yml`).
 

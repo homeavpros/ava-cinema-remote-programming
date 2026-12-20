@@ -450,12 +450,24 @@ function splitAddress(address) {
   return { host: m[1], port: Number(m[2]) || 47801 };
 }
 
+// Open a TCP connection to a companion: directly, or through the built-in Tailscale
+function connectCompanion(target) {
+  if (target.tsIp) {
+    if (!ts.port) throw new Error("Tailscale isn't running.");
+    const s = net.connect(ts.port, "127.0.0.1");
+    s.once("connect", () => s.write(`${target.tsIp}:${target.port || 47801}\n`));
+    return s;
+  }
+  return net.connect(target.port || 47801, target.host);
+}
+
 // Connect, read "hello", ask for "info", then hang up
 function probeCompanion(address) {
-  const { host, port } = splitAddress(address);
+  const t = typeof address === "string" ? splitAddress(address) : address;
   return new Promise((resolve) => {
     let buf = Buffer.alloc(0), hello = null, done = false;
-    const sock = net.connect(port, host);
+    let sock;
+    try { sock = connectCompanion(t); } catch { return resolve(null); }
     const finish = (result) => {
       if (done) return;
       done = true;
@@ -527,6 +539,146 @@ async function probeSavedAddresses() {
 setInterval(probeSavedAddresses, 5000);
 setTimeout(probeSavedAddresses, 500);
 
+// --- Built-in Tailscale (no separate app) ---
+// A small component (tsnode) is downloaded from the repo's "desktop-components"
+// release, checked against its published SHA-256, and run in the background.
+
+const TS_RELEASE = "https://github.com/homeavpros/ava-cinema-remote-programming/releases/download/desktop-components/";
+const ts = { enabled: false, phase: "off", proc: null, port: 0, status: null, error: "" };
+
+function tsFile(name) {
+  const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
+  return path.join(dir, name);
+}
+function tsSettings() {
+  try { return JSON.parse(readFileSync(tsFile("tailscale-settings.json"), "utf8")); } catch { return {}; }
+}
+async function saveTsSettings(v) {
+  await writeFile(tsFile("tailscale-settings.json"), JSON.stringify(v, null, 2));
+}
+function tsAssetName() {
+  if (process.platform === "win32") return "tsnode-windows-amd64.exe";
+  if (process.platform === "linux") return "tsnode-linux-amd64";
+  return null;
+}
+
+async function ensureTsComponent() {
+  if (process.env.RM_TSNODE_PATH) return process.env.RM_TSNODE_PATH; // for testing
+  const asset = tsAssetName();
+  if (!asset) throw new Error("Built-in Tailscale isn't available on this computer type.");
+  const dest = tsFile(path.join("components", asset));
+  const sums = await doFetch(TS_RELEASE + "SHA256SUMS?t=" + Date.now());
+  if (!sums.ok) throw new Error(`Couldn't get the Tailscale component (HTTP ${sums.status}).`);
+  const line = (await sums.text()).split(/\r?\n/).find((l) => l.trim().endsWith(asset));
+  const want = line?.trim().split(/\s+/)[0];
+  if (!want) throw new Error("The Tailscale component isn't published yet.");
+  try {
+    if (sha256(await readFile(dest)) === want) return dest; // already have this version
+  } catch {}
+  ts.phase = "downloading";
+  const r = await doFetch(TS_RELEASE + asset + "?v=" + want.slice(0, 12));
+  if (!r.ok) throw new Error(`Download failed (HTTP ${r.status}).`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (sha256(buf) !== want) throw new Error("The downloaded Tailscale component didn't match its checksum.");
+  await mkdir(path.dirname(dest), { recursive: true });
+  await writeFile(dest + ".new", buf, { mode: 0o755 });
+  await rm(dest, { force: true });
+  await rename(dest + ".new", dest);
+  return dest;
+}
+
+async function startTs() {
+  if (ts.proc) return;
+  ts.enabled = true;
+  ts.error = "";
+  ts.phase = "starting";
+  try {
+    const exe = await ensureTsComponent();
+    if (!ts.enabled) return;
+    const host = ("ava-desktop-" + os.hostname()).toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 60);
+    const proc = spawn(exe, ["--dir", tsFile("tailscale"), "--hostname", host], { windowsHide: true });
+    ts.proc = proc;
+    let buf = "";
+    proc.stdout.on("data", (d) => {
+      buf += d.toString();
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        try {
+          const m = JSON.parse(line);
+          if (m.type === "listening") ts.port = m.port;
+          else if (m.type === "status") { ts.status = m; ts.phase = "running"; }
+        } catch {}
+      }
+    });
+    proc.stderr.on("data", () => {});
+    proc.on("exit", (code) => {
+      if (ts.proc === proc) {
+        ts.proc = null;
+        ts.port = 0;
+        if (ts.enabled) {
+          ts.phase = "error";
+          ts.error = `The Tailscale component stopped (code ${code}).`;
+        }
+      }
+    });
+  } catch (e) {
+    ts.phase = "error";
+    ts.error = e.message;
+  }
+}
+
+function stopTs() {
+  ts.enabled = false;
+  ts.phase = "off";
+  ts.status = null;
+  try { ts.proc?.stdin.end(); } catch {}
+  const p = ts.proc;
+  setTimeout(() => { try { p?.kill(); } catch {} }, 2000);
+  ts.proc = null;
+  ts.port = 0;
+  for (const [id, c] of companions) if (c.tsIp) companions.delete(id);
+}
+
+function tsCommand(cmd) {
+  try { ts.proc?.stdin.write(JSON.stringify({ cmd }) + "\n"); } catch {}
+}
+
+// Find companion remotes on the tailnet ("ava-companion-…") and check they answer
+async function probeTailnet() {
+  if (!ts.port || ts.status?.state !== "Running") return;
+  for (const p of ts.status.peers || []) {
+    if (!p.online || !/^ava-companion/i.test(p.name || "")) continue;
+    const info = await probeCompanion({ tsIp: p.ip, port: 47801 });
+    if (!info) continue;
+    const id = String(info.id || "ts-" + p.ip).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+    const local = companions.get(id);
+    if (local && !local.tsIp && !local.viaAddress && Date.now() - local.seen < 8000) continue; // same Wi-Fi: use that
+    companions.set(id, {
+      id,
+      name: String(info.name || p.name).slice(0, 80),
+      host: p.ip,
+      tsIp: p.ip,
+      port: 47801,
+      viaAddress: "Tailscale",
+      displays: Array.isArray(info.displays) && info.displays.length
+        ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
+        : [{ id: 0, width: 0, height: 0 }],
+      seen: Date.now(),
+    });
+  }
+}
+let tsProbing = false;
+setInterval(async () => {
+  if (tsProbing) return;
+  tsProbing = true;
+  try { await probeTailnet(); } finally { tsProbing = false; }
+}, 5000);
+
+// Turn it back on at startup if it was on before
+setTimeout(() => { if (tsSettings().enabled) startTs(); }, 1500);
+
 function liveCompanions() {
   const now = Date.now();
   return [...companions.values()].filter((c) => now - c.seen < (c.viaAddress ? 15000 : 8000));
@@ -577,10 +729,10 @@ class CompanionSession {
   }
 
   async start() {
-    const { host, port, name } = this.companion;
+    const { name } = this.companion;
     this.sendJson({ type: "status", text: `Connecting to ${name}…` });
     this.socket = await new Promise((resolve, reject) => {
-      const s = net.connect(port, host);
+      const s = connectCompanion(this.companion);
       s.setNoDelay(true);
       s.setTimeout(10000, () => s.destroy(new Error("The remote didn't answer.")));
       s.once("connect", () => { s.setTimeout(0); resolve(s); });
@@ -825,6 +977,28 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
+    if (url.pathname === "/api/tailscale") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      if (req.method === "POST") {
+        const { action } = await readBody(req);
+        if (action === "enable") { await saveTsSettings({ enabled: true }); startTs(); }
+        else if (action === "disable") { await saveTsSettings({ enabled: false }); stopTs(); }
+        else if (action === "login") tsCommand("login");
+        else if (action === "logout") tsCommand("logout");
+      }
+      const st = ts.status || {};
+      return sendJson(res, 200, {
+        enabled: ts.enabled,
+        phase: ts.phase,
+        error: ts.error || st.error || "",
+        state: st.state || "",
+        authURL: st.authURL || "",
+        user: st.user || "",
+        tailnet: st.tailnet || "",
+        name: st.name || "",
+        remotes: (st.peers || []).filter((p) => /^ava-companion/i.test(p.name || "")).map((p) => ({ name: p.name, online: p.online })),
+      });
+    }
     if (url.pathname === "/api/remote-addresses") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       let list = loadAddresses();
@@ -1019,6 +1193,7 @@ export function startServer({ port = PORT, host = HOST } = {}) {
 }
 
 export function stopAllSessions() {
+  try { ts.proc?.stdin.end(); ts.proc?.kill(); } catch {}
   for (const s of activeBySerial.values()) s.close();
 }
 
