@@ -465,7 +465,13 @@ class ScreenView {
       payload.set(data, this.pendingConfig.length);
     }
     this.waitingForKey = false;
-    if (!isKey && this.decoder.decodeQueueSize > 6) return; // keep latency low
+    if (!isKey && this.decoder.decodeQueueSize > 3) {
+      // Decoder is behind: skip to a fresh key frame instead of showing late video
+      this.waitingForKey = true;
+      const now = performance.now();
+      if (!this.lastReset || now - this.lastReset > 500) { this.lastReset = now; this.send({ type: "reset" }); }
+      return;
+    }
     this.decoder.decode(new EncodedVideoChunk({ type: isKey ? "key" : "delta", timestamp: pts, data: payload }));
   }
 

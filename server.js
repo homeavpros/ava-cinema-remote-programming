@@ -791,8 +791,15 @@ class CompanionSession {
       const payload = this.buf.subarray(5, 5 + len);
       this.buf = this.buf.subarray(5 + len);
       if (type === 2) {
-        const isConfig = payload[0] & 1;
-        if (this.ws.readyState === 1 && (isConfig || this.ws.bufferedAmount < 8 * 1024 * 1024)) this.ws.send(Buffer.from(payload));
+        const isConfig = payload[0] & 1, isKey = payload[0] & 2;
+        if (this.ws.readyState !== 1) continue;
+        if (!isConfig && !isKey && (this.skipToKey || this.ws.bufferedAmount > 1024 * 1024)) {
+          // The window is behind: skip to the next key frame rather than show old video
+          if (!this.skipToKey) { this.skipToKey = true; this.sendToRemote({ type: "reset" }); }
+          continue;
+        }
+        if (isKey) this.skipToKey = false;
+        this.ws.send(Buffer.from(payload));
       } else if (type === 1) {
         let msg;
         try { msg = JSON.parse(payload.toString()); } catch { continue; }

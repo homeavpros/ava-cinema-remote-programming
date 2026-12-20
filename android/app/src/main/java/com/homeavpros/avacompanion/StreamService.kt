@@ -59,6 +59,9 @@ class StreamService : Service() {
         const val ACTION_STOP = "com.homeavpros.avacompanion.STOP"
         private const val CHANNEL = "sharing"
         private const val MAX_SIZE = 1280
+        private const val LAN_BITRATE = 4_000_000
+        private const val RELAY_BITRATE = 2_000_000
+        private const val MIN_BITRATE = 400_000
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -80,6 +83,18 @@ class StreamService : Service() {
     @Volatile private var lastRejectNotice = 0L
     @Volatile private var pinFailures = 0
     @Volatile private var pinLockedUntil = 0L
+
+    // Low lag: video waits in a short queue. When the connection can't keep up, old frames
+    // are dropped (never piled up), a fresh key frame is requested and the bitrate is lowered;
+    // it climbs back up while the connection keeps up.
+    private val videoQueue = java.util.concurrent.LinkedBlockingDeque<ByteArray>()
+    private val queuedBytes = java.util.concurrent.atomic.AtomicLong(0)
+    @Volatile private var waitForKey = true
+    @Volatile private var bitrate = LAN_BITRATE
+    @Volatile private var maxBitrate = LAN_BITRATE
+    @Volatile private var lastDropAt = 0L
+    @Volatile private var lastRaiseAt = 0L
+    @Volatile private var lastKeyRequest = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -146,16 +161,30 @@ class StreamService : Service() {
         videoWidth = ((screenWidth * scale) / 8).roundToInt() * 8
         videoHeight = ((screenHeight * scale) / 8).roundToInt() * 8
 
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, videoWidth, videoHeight).apply {
+        fun baseFormat() = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, videoWidth, videoHeight).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, 60)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
             // Keep sending frames when the screen isn't changing, so a new viewer gets a picture
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
         }
-        val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        val lowLatency = baseFormat().apply {
+            setInteger(MediaFormat.KEY_PRIORITY, 0) // real time
+            if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+            if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LATENCY, 1)
+            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+            setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
+        }
+        var codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        try {
+            codec.configure(lowLatency, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        } catch (e: Exception) {
+            Log.w(TAG, "Encoder refused low-latency settings, using basic ones", e)
+            try { codec.release() } catch (_: Exception) {}
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+            codec.configure(baseFormat(), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        }
         val surface = codec.createInputSurface()
         codec.start()
         encoder = codec
@@ -165,6 +194,7 @@ class StreamService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null
         )
 
+        startSender()
         thread(name = "encoder") {
             val info = MediaCodec.BufferInfo()
             while (running) {
@@ -219,6 +249,8 @@ class StreamService : Service() {
 
     private fun handleClient(socket: Socket) {
         socket.tcpNoDelay = true
+        // A small send buffer keeps old video from hiding in the network stack
+        try { socket.sendBufferSize = 64 * 1024 } catch (_: Exception) {}
         val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 64 * 1024))
         var authed = false
@@ -281,6 +313,7 @@ class StreamService : Service() {
                     }
                     // Only one computer at a time: the newest one takes over
                     try { client?.close() } catch (_: Exception) {}
+                    resetVideoFor(socket.inetAddress.isLoopbackAddress)
                     client = socket
                     clientOut = out
                     socket.soTimeout = 0
@@ -405,13 +438,93 @@ class StreamService : Service() {
         return arr
     }
 
+    private fun packet(isConfig: Boolean, isKey: Boolean, pts: Long, data: ByteArray): ByteArray {
+        val payload = ByteArray(9 + data.size)
+        payload[0] = ((if (isConfig) 1 else 0) or (if (isKey) 2 else 0)).toByte()
+        for (i in 0 until 8) payload[1 + i] = (pts ushr (56 - 8 * i)).toByte()
+        System.arraycopy(data, 0, payload, 9, data.size)
+        return payload
+    }
+
+    /** Most bytes allowed to wait: about a quarter second of video. */
+    private fun maxBacklog() = maxOf(96_000L, bitrate / 8L / 4L)
+
     private fun sendVideo(isConfig: Boolean, isKey: Boolean, pts: Long, data: ByteArray) {
-        val out = clientOut ?: return
-        try {
-            sendVideoTo(out, isConfig, isKey, pts, data)
-        } catch (_: Exception) {
-            try { client?.close() } catch (_: Exception) {}
+        if (clientOut == null) return
+        if (!isConfig) {
+            if (isKey) waitForKey = false
+            else if (waitForKey) return
+            if (queuedBytes.get() > maxBacklog() || videoQueue.size > 8) {
+                // Falling behind: throw away what's waiting and start again from a key frame
+                val keep = ArrayList<ByteArray>()
+                while (true) {
+                    val p = videoQueue.poll() ?: break
+                    queuedBytes.addAndGet(-p.size.toLong())
+                    if (p[0].toInt() and 1 != 0) keep.add(p) // never drop stream settings
+                }
+                for (p in keep) { videoQueue.add(p); queuedBytes.addAndGet(p.size.toLong()) }
+                lowerBitrate()
+                if (!isKey) {
+                    waitForKey = true
+                    requestKeyFrameSoon()
+                    return
+                }
+            }
         }
+        val p = packet(isConfig, isKey, pts, data)
+        queuedBytes.addAndGet(p.size.toLong())
+        videoQueue.add(p)
+    }
+
+    private fun requestKeyFrameSoon() {
+        val now = System.currentTimeMillis()
+        if (now - lastKeyRequest < 250) return
+        lastKeyRequest = now
+        requestKeyFrame()
+    }
+
+    private fun setBitrate(b: Int) {
+        bitrate = b
+        try { encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, b) }) } catch (_: Exception) {}
+    }
+
+    private fun lowerBitrate() {
+        val now = System.currentTimeMillis()
+        if (now - lastDropAt < 500) return
+        lastDropAt = now
+        setBitrate(maxOf(MIN_BITRATE, (bitrate * 0.65).toInt()))
+    }
+
+    /** Writes queued video to the computer, and raises the bitrate again while it keeps up. */
+    private fun startSender() {
+        thread(name = "sender") {
+            while (running) {
+                val p = try { videoQueue.poll(500, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { break }
+                val now = System.currentTimeMillis()
+                if (bitrate < maxBitrate && now - lastDropAt > 3000 && now - lastRaiseAt > 2000 && queuedBytes.get() < maxBacklog() / 4) {
+                    lastRaiseAt = now
+                    setBitrate(minOf(maxBitrate, (bitrate * 1.2).toInt()))
+                }
+                if (p == null) continue
+                queuedBytes.addAndGet(-p.size.toLong())
+                val out = clientOut ?: continue
+                try {
+                    writeFrame(out, 2, p)
+                } catch (_: Exception) {
+                    try { client?.close() } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
+    /** A new computer: start clean from a key frame, at a bitrate that suits the way it connected. */
+    private fun resetVideoFor(viaRelay: Boolean) {
+        videoQueue.clear()
+        queuedBytes.set(0)
+        waitForKey = true
+        maxBitrate = if (viaRelay) RELAY_BITRATE else LAN_BITRATE
+        lastDropAt = 0
+        setBitrate(maxBitrate)
     }
 
     private fun sendVideoTo(out: DataOutputStream, isConfig: Boolean, isKey: Boolean, pts: Long, data: ByteArray) {

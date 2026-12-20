@@ -169,7 +169,13 @@ object RelayClient {
         lastResult = "opening"
         if (!Regex("^[A-Za-z0-9]{8,40}$").matches(conn)) { lastResult = "bad request"; return }
         thread(name = "relay-data") {
-            val local = try { Socket("127.0.0.1", AppState.TCP_PORT).apply { tcpNoDelay = true } } catch (e: Exception) {
+            val local = try {
+                Socket().apply {
+                    tcpNoDelay = true
+                    receiveBufferSize = 64 * 1024 // so a slow relay pushes back on the video instead of buffering it
+                    connect(java.net.InetSocketAddress("127.0.0.1", AppState.TCP_PORT), 3000)
+                }
+            } catch (e: Exception) {
                 lastResult = "couldn't reach own server (${e.message})"
                 return@thread
             }
@@ -184,6 +190,9 @@ object RelayClient {
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 if (!webSocket.send(buf.toByteString(0, n))) break
+                                // Don't let video pile up waiting to go out: wait for the relay to catch up,
+                                // so the remote drops old frames instead of sending them late
+                                while (webSocket.queueSize() > 128 * 1024) Thread.sleep(4)
                             }
                         } catch (_: Exception) {}
                         webSocket.close(1000, "done")
