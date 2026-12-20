@@ -454,6 +454,50 @@ class ScreenView {
       .finally(() => { this.imageBusy = false; });
   }
 
+  // The keypad's picture can have black space on one side, which makes it look off-center.
+  // Find the part that isn't black (checked every couple of seconds, only ever growing) and show just that.
+  updateCrop(src, srcW, srcH) {
+    if (this.display === 0) return;
+    if (!this.crop || this.crop.sw !== srcW || this.crop.sh !== srcH) {
+      this.crop = { sw: srcW, sh: srcH, x0: srcW, y0: srcH, x1: 0, y1: 0, at: 0 };
+    }
+    const now = performance.now();
+    if (now - this.crop.at < 2000) return;
+    this.crop.at = now;
+    const sw = Math.min(160, srcW), sh = Math.max(1, Math.round(srcH * (sw / srcW)));
+    if (!this.probe) this.probe = document.createElement("canvas");
+    this.probe.width = sw; this.probe.height = sh;
+    const pctx = this.probe.getContext("2d", { willReadFrequently: true });
+    pctx.drawImage(src, 0, 0, sw, sh);
+    const px = pctx.getImageData(0, 0, sw, sh).data;
+    let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        const i = (y * sw + x) * 4;
+        if (px[i] > 28 || px[i + 1] > 28 || px[i + 2] > 28) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return; // all black right now: keep what we had
+    const k = srcW / sw, pad = 2;
+    const c = this.crop;
+    c.x0 = Math.min(c.x0, Math.max(0, Math.floor((x0 - pad) * k)));
+    c.y0 = Math.min(c.y0, Math.max(0, Math.floor((y0 - pad) * k)));
+    c.x1 = Math.max(c.x1, Math.min(srcW, Math.ceil((x1 + 1 + pad) * k)));
+    c.y1 = Math.max(c.y1, Math.min(srcH, Math.ceil((y1 + 1 + pad) * k)));
+  }
+
+  cropRect(srcW, srcH) {
+    const c = this.crop;
+    if (!c || c.x1 <= c.x0 || c.y1 <= c.y0 || c.sw !== srcW || c.sh !== srcH) return { x: 0, y: 0, w: srcW, h: srcH };
+    // Only trim when it's worth it (a real black band), so normal screens aren't touched
+    const w = c.x1 - c.x0, h = c.y1 - c.y0;
+    if (w > srcW * 0.97 && h > srcH * 0.97) return { x: 0, y: 0, w: srcW, h: srcH };
+    return { x: c.x0, y: c.y0, w, h };
+  }
+
   // Draw a frame of the device screen (srcW x srcH), applying this screen's rotate/flip setting
   paint(src, srcW, srcH) {
     if (src !== this.raw) {
@@ -462,10 +506,15 @@ class ScreenView {
       this.raw.getContext("2d").drawImage(src, 0, 0, srcW, srcH);
       src = this.raw;
     }
-    this.srcW = srcW;
-    this.srcH = srcH;
+    this.fullW = srcW;
+    this.fullH = srcH;
+    this.updateCrop(src, srcW, srcH);
+    const cr = this.cropRect(srcW, srcH);
+    this.cr = cr;
+    this.srcW = cr.w;
+    this.srcH = cr.h;
     const rot = this.rotation, swap = rot === 90 || rot === 270;
-    const cw = swap ? srcH : srcW, ch = swap ? srcW : srcH;
+    const cw = swap ? cr.h : cr.w, ch = swap ? cr.w : cr.h;
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw;
       this.canvas.height = ch;
@@ -477,11 +526,11 @@ class ScreenView {
     if (rot === 90) { ctx.translate(cw, 0); ctx.rotate(Math.PI / 2); }
     else if (rot === 180) { ctx.translate(cw, ch); ctx.rotate(Math.PI); }
     else if (rot === 270) { ctx.translate(0, ch); ctx.rotate(-Math.PI / 2); }
-    ctx.drawImage(src, 0, 0, srcW, srcH);
+    ctx.drawImage(src, cr.x, cr.y, cr.w, cr.h, 0, 0, cr.w, cr.h);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
-  // Mouse position -> position on the device's own screen (undoing rotate/flip)
+  // Mouse position -> position on the device's own screen (undoing rotate/flip and the trim)
   toDevice(e) {
     const c = this.canvas;
     const r = c.getBoundingClientRect();
@@ -493,11 +542,13 @@ class ScreenView {
     if (this.rotation === 90) { x = cy; y = sh - 1 - cx; }
     else if (this.rotation === 180) { x = sw - 1 - cx; y = sh - 1 - cy; }
     else if (this.rotation === 270) { x = sw - 1 - cy; y = cx; }
+    const cr = this.cr || { x: 0, y: 0 };
+    const fw = this.fullW || sw, fh = this.fullH || sh;
     return {
-      x: Math.max(0, Math.min(sw - 1, Math.round(x))),
-      y: Math.max(0, Math.min(sh - 1, Math.round(y))),
-      w: sw,
-      h: sh,
+      x: Math.max(0, Math.min(fw - 1, Math.round(x + cr.x))),
+      y: Math.max(0, Math.min(fh - 1, Math.round(y + cr.y))),
+      w: fw,
+      h: fh,
     };
   }
 
