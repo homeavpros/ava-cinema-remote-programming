@@ -10,6 +10,7 @@ const ICON = (id) => `<svg><use href="#i-${id}"/></svg>`;
 
 function setMsg(text, kind = "") {
   const el = $("setupMsg");
+  if (!el) return;
   el.textContent = text;
   el.className = "msg" + (kind ? " " + kind : "");
 }
@@ -69,7 +70,7 @@ async function refreshDevices(manual = false) {
     if (!devices.length) {
       const li = document.createElement("li");
       li.className = "empty";
-      li.textContent = "No remotes connected yet. Follow the steps below to add one.";
+      li.textContent = "No remotes found yet. On the remote, open the AVA Remote Companion app and tap Start. It shows up here by itself.";
       list.append(li);
     } else {
       for (const d of devices) list.append(deviceRow(d));
@@ -86,75 +87,6 @@ async function refreshDevices(manual = false) {
 }
 
 $("refreshBtn").onclick = () => refreshDevices(true);
-
-// Six separate boxes for the pairing code
-const codeBoxes = [];
-for (let i = 0; i < 6; i++) {
-  const inp = document.createElement("input");
-  inp.inputMode = "numeric";
-  inp.maxLength = 1;
-  inp.autocomplete = "off";
-  inp.setAttribute("aria-label", `Digit ${i + 1}`);
-  inp.addEventListener("input", () => {
-    inp.value = inp.value.replace(/\D/g, "").slice(-1);
-    if (inp.value && i < 5) codeBoxes[i + 1].focus();
-  });
-  inp.addEventListener("keydown", (e) => {
-    if (e.key === "Backspace" && !inp.value && i > 0) codeBoxes[i - 1].focus();
-    if (e.key === "ArrowLeft" && i > 0) codeBoxes[i - 1].focus();
-    if (e.key === "ArrowRight" && i < 5) codeBoxes[i + 1].focus();
-  });
-  inp.addEventListener("paste", (e) => {
-    const digits = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 6);
-    if (!digits) return;
-    e.preventDefault();
-    digits.split("").forEach((c, k) => { if (codeBoxes[k]) codeBoxes[k].value = c; });
-    codeBoxes[Math.min(digits.length, 5)].focus();
-  });
-  codeBoxes.push(inp);
-  $("codeBoxes").append(inp);
-}
-
-async function withBusy(form, fn) {
-  const btn = form.querySelector("button[type=submit]");
-  btn.disabled = true;
-  try { await fn(); } finally { btn.disabled = false; }
-}
-
-$("connectForm").onsubmit = (e) => {
-  e.preventDefault();
-  withBusy(e.target, async () => {
-    setMsg("Connecting…");
-    try {
-      const { output } = await api("/api/connect", { address: $("connectAddr").value.trim() });
-      setMsg(output || "Connected.", "ok");
-      refreshDevices();
-    } catch (err) {
-      setMsg(err.message, "error");
-    }
-  });
-};
-
-$("pairForm").onsubmit = (e) => {
-  e.preventDefault();
-  const code = codeBoxes.map((b) => b.value).join("");
-  if (code.length !== 6) {
-    setMsg("Enter all 6 digits of the pairing code.", "error");
-    codeBoxes[code.length]?.focus();
-    return;
-  }
-  withBusy(e.target, async () => {
-    setMsg("Pairing…");
-    try {
-      await api("/api/pair-code", { code });
-      setMsg("Paired! The remote will appear under Devices in a few seconds.", "ok");
-      codeBoxes.forEach((b) => (b.value = ""));
-      refreshDevices();
-    } catch (err) {
-      setMsg(err.message, "error");
-    }
-  });
-};
 
 // ---------- away from home (your own relay) ----------
 
@@ -230,6 +162,7 @@ setInterval(() => { if (!setupEl.hidden) refreshRelay(); }, 5000);
 
 setInterval(() => { if (!setupEl.hidden) refreshDevices(); }, 4000);
 refreshDevices();
+
 // ---------- "Update now" ----------
 
 async function checkUpdate(force = false) {

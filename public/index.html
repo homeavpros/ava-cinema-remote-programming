@@ -47,44 +47,7 @@
       </div>
       <ul id="deviceList" class="deviceList"></ul>
 
-      <div class="sectionHead"><h2>Add a remote</h2></div>
-      <div class="card steps">
-        <div class="step">
-          <span class="stepNum">1</span>
-          <div class="stepBody">
-            <h3>Turn on Wireless debugging</h3>
-            <p>On the remote: Settings → Developer options → Wireless debugging.</p>
-          </div>
-        </div>
-
-        <div class="step">
-          <span class="stepNum">2</span>
-          <div class="stepBody">
-            <h3>Pair <span class="muted">· first time only</span></h3>
-            <p>On the remote, tap “Pair device with pairing code”, then type the 6-digit code here. The remote is found automatically.</p>
-            <form id="pairForm" class="stack">
-              <div class="codeBoxes" id="codeBoxes" role="group" aria-label="6-digit pairing code"></div>
-              <button type="submit" class="btn primary">Pair</button>
-            </form>
-          </div>
-        </div>
-
-        <div class="step">
-          <span class="stepNum">3</span>
-          <div class="stepBody">
-            <h3>That’s it</h3>
-            <p>Remotes with Wireless debugging on show up under Devices by themselves, with no IP address needed.</p>
-            <details class="alt">
-              <summary>Connect by IP address instead</summary>
-              <form id="connectForm" class="inline">
-                <input id="connectAddr" placeholder="192.168.1.50:37123" autocomplete="off" spellcheck="false" required aria-label="IP address and port">
-                <button type="submit" class="btn secondary">Connect</button>
-              </form>
-            </details>
-          </div>
-        </div>
-        <p id="setupMsg" class="msg" role="status"></p>
-      </div>
+      <p id="setupMsg" class="msg" role="status"></p>
 
       <div class="sectionHead"><h2>Away from home</h2></div>
       <div class="card away">

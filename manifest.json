@@ -1,12 +1,12 @@
 {
-  "version": "2.10.6",
+  "version": "2.11.0",
   "minShell": "2.2.0",
-  "notes": "Shows where an away-from-home connection stops",
+  "notes": "Simpler Devices page: Add a remote section removed",
   "files": {
     "server.js": "b0a995cd72d738ac9dfe3e97f63de6a55de05787e7ecce9c00e69efec5f7a274",
-    "package.json": "6bed5d433a846e5bc353f728b72d5e1e24eff4a6d5e57bd2ce6ed4c5394fd713",
-    "public/app.js": "c08d53a43be8f617a15f4cde5e074748888884317183abf7768af31d07d61536",
-    "public/index.html": "7153c57b7bbcffb95ceaa9e650103ce4b3a208321c3998e9b52623b396c93197",
+    "package.json": "e130ce3adcf71135ff60940812cd8d67ed900c1786aa327fa8082ab7c24102af",
+    "public/app.js": "75ffcbd1a1ce265a0c6a6480fa021a99c8f4dc317afa700cfd4626db1f1b6fa9",
+    "public/index.html": "9e7e7dce941b7b0ec0f3fdf0a83917c327b78eb6accc187faf3f7e7cf86a1440",
     "public/style.css": "ae7e7474e0ee2708daa228e6bde1142a7c1c495f595799e2c6afccce88305b65"
   }
 }
