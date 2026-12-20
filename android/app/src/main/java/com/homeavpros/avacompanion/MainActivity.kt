@@ -64,7 +64,7 @@ class MainActivity : Activity() {
 
         // Step 1: accessibility (once)
         val card1 = card()
-        card1.addView(label("1 · Allow control (once)", 16f, text, bold = true))
+        card1.addView(label("1 · Allow control (once)", 16f, cText, bold = true))
         accessStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
         card1.addView(accessStatus)
         accessButton = button("Open Accessibility settings") {
