@@ -158,15 +158,10 @@ class MainActivity : Activity() {
         opts.addView(accessMenuButton)
         nameMenuButton = menuButton("Change remote's name") { showPage("rename") }
         opts.addView(nameMenuButton)
-        keyboardMenuButton = menuButton("Hide keyboard while connected") {
-            AppState.setHideKeyboardWhenConnected(this, !AppState.hideKeyboardWhenConnected(this))
-            refresh()
-        }
-        opts.addView(keyboardMenuButton)
-        opts.addView(menuButton("Use a different relay") { showPage("relay") })
         updatesMenuButton = menuButton("Check for updates") { showPage("updates"); onUpdateButton() }
         opts.addView(updatesMenuButton)
-        opts.addView(menuButton("Add this remote to a computer") { showPage("add"); makeAddCode() })
+        opts.addView(menuButton("Ashely's Control Code") { showPage("add"); makeAddCode() })
+        opts.addView(menuButton("Use a different relay") { showPage("relay") })
         opts.addView(menuButton("Odds & Ends") { showPage("odds") })
         pages["options"] = scroll(opts)
 
@@ -206,6 +201,11 @@ class MainActivity : Activity() {
         relayStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, 0) }
         cardRelay.addView(relayStatus)
         odds.addView(cardRelay)
+        keyboardMenuButton = menuButton("Hide keyboard while connected") {
+            AppState.setHideKeyboardWhenConnected(this, !AppState.hideKeyboardWhenConnected(this))
+            refresh()
+        }
+        odds.addView(keyboardMenuButton)
         // Screens (helps when the keypad doesn't show on the computer)
         val card5 = card()
         card5.addView(label("Screens", 16f, cText, bold = true))
@@ -288,7 +288,7 @@ class MainActivity : Activity() {
         pages["relay"] = scroll(rel)
 
         // ---------- Add this remote to a computer page ----------
-        val add = subPage("Add this remote to a computer", "options")
+        val add = subPage("Ashely's Control Code", "options")
         add.addView(label("Give this code to your remote support agent so they can connect to this remote from off-site. The code expires after 15 minutes.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
         val addCard = card()
         addCodeText = label("", 15f, cText).apply { setTextIsSelectable(true) }
