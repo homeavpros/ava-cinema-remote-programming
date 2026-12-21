@@ -289,7 +289,7 @@ class MainActivity : Activity() {
 
         // ---------- Add this remote to a computer page ----------
         val add = subPage("Add this remote to a computer", "options")
-        add.addView(label("Use this when the computer isn't on the same network as this remote.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+        add.addView(label("Give this code to your remote support agent so they can connect to this remote from off-site. The code expires after 15 minutes.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
         val addCard = card()
         addCodeText = label("", 15f, cText).apply { setTextIsSelectable(true) }
         addCard.addView(addCodeText)
@@ -372,8 +372,8 @@ class MainActivity : Activity() {
         Thread {
             val result = try {
                 val code = RelayClient.makeAddCode(this)
-                "On the computer, under “Add remote with code”, type this code:\n\n$code\n\nThe code is valid for 15 minutes. Then click Open there and enter the Pairing PIN from this app's main page." +
-                    (if (!AppState.sharing) "\n\nThis remote must be sharing: tap Start on the main page." else "")
+                "Give this code to your remote support agent:\n\n$code\n\nThey enter it on their computer under “Add remote with code”, then connect using the Pairing PIN from this app's main page.\n\nThe code expires after 15 minutes. Make a new one if it runs out." +
+                    (if (!AppState.sharing) "\n\nKeep this remote sharing: tap Start on the main page." else "")
             } catch (e: Exception) {
                 "Couldn't make a code: ${e.message}"
             }
