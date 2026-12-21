@@ -1,12 +1,13 @@
 {
-  "version": "3.8.0",
+  "version": "3.9.0",
   "minShell": "2.2.0",
-  "notes": "Keypad content centered; Enter triggers the keyboard's Next action",
+  "notes": "AVA OS background behind the remote",
   "files": {
-    "server.js": "1f5d32c5e0635821001eececa115156d03731c1a8845bc6682361b5d04725659",
-    "package.json": "0be415bdf704b832045213a191d40ecaf1bcbea0e8489a9157ea9542dfe75e6a",
+    "server.js": "5ce7bd3a53377cc4e818721d218cd43d46929aefac2489f7bc33ced8cb15b6aa",
+    "package.json": "872553ee4b926bab48231ee112b350bed5c8db4180f616e4e832f21f362bfcf3",
     "public/app.js": "bd1f62cb345fe0e15369e05b6cd184f2ef5f467f1904bea6016f5b0860489841",
+    "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "61070a219204ef6b743a5530f9e6b25169ce30f96f1a50589422c148eab21c22",
-    "public/style.css": "62ba9dcf83ec9ab49fb271e07c216734f859690845ddc5f1b289bb1037ea5469"
+    "public/style.css": "8f59551dd5a206e4528c2a6859f26da963875bd3ae62fcf2c8b32a845b4cf538"
   }
 }
