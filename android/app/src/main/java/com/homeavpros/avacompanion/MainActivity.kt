@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private var page = "main"
     private lateinit var bottomBar: LinearLayout
     private lateinit var accessMenuButton: Button
+    private lateinit var nameMenuButton: Button
     private lateinit var shareAccessHint: TextView
     private lateinit var keyboardMenuButton: Button
     private lateinit var updatesMenuButton: Button
@@ -155,7 +156,8 @@ class MainActivity : Activity() {
         val opts = subPage("Options", "main")
         accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
         opts.addView(accessMenuButton)
-        opts.addView(menuButton("Change remote's name") { openAboutDevice() })
+        nameMenuButton = menuButton("Change remote's name") { showPage("rename") }
+        opts.addView(nameMenuButton)
         keyboardMenuButton = menuButton("Hide keyboard while connected") {
             AppState.setHideKeyboardWhenConnected(this, !AppState.hideKeyboardWhenConnected(this))
             refresh()
@@ -167,6 +169,34 @@ class MainActivity : Activity() {
         opts.addView(menuButton("Add this remote to a computer") { showPage("add"); makeAddCode() })
         opts.addView(menuButton("Odds & Ends") { showPage("odds") })
         pages["options"] = scroll(opts)
+
+        // ---------- Change remote's name page ----------
+        val ren = subPage("Change remote's name", "options")
+        ren.addView(label("This is the name your computer shows for this remote.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+        val nameInput = EditText(this).apply {
+            hint = "Remote name"
+            setHintTextColor(Color.parseColor("#6D717C"))
+            setTextColor(cText)
+            textSize = 16f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+        }
+        ren.addView(nameInput)
+        val nameMsg = label("", 13f, green).apply { setPadding(0, dp(8), 0, 0) }
+        ren.addView(button("Save") {
+            AppState.setRemoteName(this, nameInput.text.toString())
+            nameMsg.setTextColor(green)
+            nameMsg.text = if (nameInput.text.toString().isBlank()) "Using the device's default name." else "Saved. Your computer will show this name."
+            // The beacon announces the new name within a couple of seconds; open a connection after that to see it.
+            refresh()
+        })
+        ren.addView(nameMsg)
+        nameInput.setText(AppState.remoteName(this) ?: "")
+        ren.tag = nameInput
+        pages["rename"] = scroll(ren)
 
         // ---------- Odds & Ends page ----------
         val odds = subPage("Odds & Ends", "options")
@@ -305,15 +335,11 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    /** Open the device's About screen, where the remote's name can be changed. */
-    private fun openAboutDevice() {
-        val tries = listOf(
-            Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-        for (i in tries) { try { startActivity(i); return } catch (_: Exception) {} }
-        AppState.lastError = "Couldn't open Settings. Open it yourself: Settings → About → Device name."
-        refresh()
+    /** The name shown for this remote (custom name, else the device name). */
+    private fun deviceLabel(): String {
+        AppState.remoteName(this)?.let { return it }
+        val n = android.provider.Settings.Global.getString(contentResolver, "device_name")
+        return if (!n.isNullOrBlank()) n else "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
     }
 
     /** Open the device's Apps list (not this app's page), so the user picks AVA Remote Companion. */
@@ -397,6 +423,7 @@ class MainActivity : Activity() {
     private fun refresh() {
         val accessOn = isAccessibilityOn()
         accessMenuButton.text = "Allow control (once)   ·   " + (if (accessOn) "On" else "Off")
+        nameMenuButton.text = "Change remote's name   ·   " + deviceLabel()
         accessMenuButton.setTextColor(if (accessOn) green else amber)
         shareAccessHint.visibility = if (accessOn) View.GONE else View.VISIBLE
         val hideKb = AppState.hideKeyboardWhenConnected(this)

@@ -33,6 +33,17 @@ object AppState {
         return pin
     }
 
+    /** A name the user set for this remote, overriding the Android device name. */
+    fun remoteName(ctx: Context): String? =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("remoteName", null)?.takeIf { it.isNotBlank() }
+
+    fun setRemoteName(ctx: Context, name: String) {
+        val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val n = name.trim()
+        if (n.isEmpty()) p.remove("remoteName") else p.putString("remoteName", n.take(60))
+        p.apply()
+    }
+
     fun newPin(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("pin").apply()
     }

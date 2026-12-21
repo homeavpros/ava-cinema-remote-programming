@@ -579,6 +579,7 @@ class StreamService : Service() {
     }
 
     private fun deviceName(): String {
+        AppState.remoteName(this)?.let { return it }
         val name = Settings.Global.getString(contentResolver, "device_name")
         return if (!name.isNullOrBlank()) name else "${Build.MANUFACTURER} ${Build.MODEL}".trim()
     }
