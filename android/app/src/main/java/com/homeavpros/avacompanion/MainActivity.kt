@@ -143,13 +143,6 @@ class MainActivity : Activity() {
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
         column.addView(card3)
 
-        // Away from home (status only; settings are in Options)
-        val cardRelay = card()
-        cardRelay.addView(label("Away from home", 16f, cText, bold = true))
-        relayStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, 0) }
-        cardRelay.addView(relayStatus)
-        column.addView(cardRelay)
-
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
         column.addView(errorText)
         column.addView(label("Published by Home AV Pros · Not affiliated with or endorsed by AVA.", 12f, Color.parseColor("#6D717C")).apply {
@@ -176,6 +169,12 @@ class MainActivity : Activity() {
 
         // ---------- Odds & Ends page ----------
         val odds = subPage("Odds & Ends", "options")
+        // Relay status (away-from-home connection)
+        val cardRelay = card()
+        cardRelay.addView(label("Relay status", 16f, cText, bold = true))
+        relayStatus = label("", 14f, muted).apply { setPadding(0, dp(4), 0, 0) }
+        cardRelay.addView(relayStatus)
+        odds.addView(cardRelay)
         // Screens (helps when the keypad doesn't show on the computer)
         val card5 = card()
         card5.addView(label("Screens", 16f, cText, bold = true))
