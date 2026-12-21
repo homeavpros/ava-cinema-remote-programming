@@ -1,13 +1,13 @@
 {
-  "version": "3.11.0",
+  "version": "3.12.0",
   "minShell": "2.2.0",
-  "notes": "Updated the description",
+  "notes": "AVA OS background on the Devices page with a faded panel",
   "files": {
     "server.js": "2079ff9050f7ce537be1680cf6da854de1a1566a0aa18dccea936f589926993b",
-    "package.json": "2adf8d37b9f0e291d8c78f5f12970b4fee3a10ca103ca090c8a74c63f05226c2",
+    "package.json": "1e7d08c0f3eddf14fe5d30ccf60435f300c1fa2dafbe49072ea39ee4d6668058",
     "public/app.js": "a4fabe8c723675a9cb41fdf1c48894ae34b828c2bb9dd0ce9398217accf06670",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "2a93afed2cfd590ff38263ad33b4ceb0fcbd89692fa43a389fbb58d43acc50ed",
-    "public/style.css": "442dc2cbcd1b3b5b963a3c52f52a14429f6464643fcc23052d384ccbd50e166f"
+    "public/style.css": "29386daa9d524eed167dc1f8262a02641715d520398e7701c6e6f98d293f348e"
   }
 }

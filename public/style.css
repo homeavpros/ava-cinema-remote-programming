@@ -97,8 +97,29 @@ body.hasUpdate .cornerTools { top: 64px; }
 .menuPanel .menuMsg { padding: 6px 0 0; }
 .menuMsg.ok { color: var(--green); }
 .menuMsg.error { color: var(--red); }
-#setup { min-height: 100%; overflow-y: auto; }
-.setupInner { max-width: 520px; margin: 0 auto; padding: 40px 20px 28px; }
+#setup {
+  min-height: 100%; overflow-y: auto;
+  background-color: #000;
+  background-image: url("ava-bg.webp");
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+/* The fields sit in a black panel that fades out to the photo around its edges */
+.setupInner {
+  position: relative;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 72px 44px 60px;
+  background:
+    radial-gradient(130% 100% at 50% 42%,
+      rgba(6,7,10,0.94) 0%,
+      rgba(6,7,10,0.94) 48%,
+      rgba(6,7,10,0.72) 66%,
+      rgba(6,7,10,0.30) 82%,
+      rgba(6,7,10,0.0) 100%);
+}
 .hero { text-align: center; margin-bottom: 32px; }
 .appIcon {
   width: 56px; height: 56px; margin: 0 auto 14px; border-radius: 16px;
