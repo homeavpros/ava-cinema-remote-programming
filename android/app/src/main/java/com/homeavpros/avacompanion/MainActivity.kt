@@ -445,14 +445,18 @@ class MainActivity : Activity() {
 
 
         val relayUrl = RelayClient.relayUrl(this)
-        relayStatus.text = when {
-            relayUrl == null -> "Lets your computer reach this remote from anywhere."
-            !AppState.sharing -> "Connects while sharing (tap Start above). Settings are in Options."
-            else -> "Relay: ${RelayClient.state}" +
-                (if (relayUrl != RelayClient.DEFAULT_RELAY) "\nAddress: ${relayUrl.removePrefix("https://")}" else " (built in)") +
-                "\n${RelayClient.summary()}"
+        val relayOnline = AppState.sharing && RelayClient.state == "Connected"
+        relayStatus.text = if (relayOnline) {
+            "● Online — your computer can reach this remote from anywhere." +
+                (if (relayUrl != null && relayUrl != RelayClient.DEFAULT_RELAY) "\nRelay: ${relayUrl.removePrefix("https://")}" else "")
+        } else {
+            "● Offline — " + when {
+                !AppState.sharing -> "tap Start on the main page to go online."
+                RelayClient.state == "Connecting" || RelayClient.state == "Reconnecting" -> "connecting…"
+                else -> RelayClient.state
+            }
         }
-        relayStatus.setTextColor(if (AppState.sharing && RelayClient.state == "Connected") green else muted)
+        relayStatus.setTextColor(if (relayOnline) green else muted)
         screensText.text = try { Screens.describe(this) } catch (e: Exception) { "Couldn't list screens: ${e.message}" }
 
         val current = "Version ${Updater.installedName(this)}"
