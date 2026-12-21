@@ -133,11 +133,15 @@ object Updater {
         }
     }
 
+    // True after a silent install was refused (e.g. by the device's verifier), so we retry with a prompt.
+    @Volatile private var plainInstall = false
+
     /** Download the APK and hand it to Android's installer. */
     fun install(ctx: Context) {
         if (state == State.DOWNLOADING || state == State.INSTALLING) return
         val app = ctx.applicationContext
         state = State.DOWNLOADING
+        val usePlain = plainInstall
         thread(name = "update-install") {
             try {
                 val apk = File(app.cacheDir, "update.apk")
@@ -147,13 +151,11 @@ object Updater {
                 val installer = app.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(app.packageName)
-                if (Build.VERSION.SDK_INT >= 33) {
-                    // Install like an app store does (not like a downloaded file)
-                    params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
-                }
-                if (Build.VERSION.SDK_INT >= 31) {
-                    // Lets later updates install without a prompt once this app installed itself
-                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                // First attempt tries a quiet, app-store style install. If the device's verifier
+                // refuses that, the retry (plainInstall) uses the normal installer the user confirms.
+                if (!usePlain) {
+                    if (Build.VERSION.SDK_INT >= 33) params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
+                    if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }
                 val sessionId = installer.createSession(params)
                 installer.openSession(sessionId).use { session ->
@@ -206,10 +208,21 @@ object Updater {
                 // Android wants the user to confirm this update
                 confirm?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            PackageInstaller.STATUS_SUCCESS -> { state = State.UP_TO_DATE }
+            PackageInstaller.STATUS_SUCCESS -> { state = State.UP_TO_DATE; plainInstall = false }
             else -> {
-                state = State.FAILED
-                message = "Update failed: ${msg ?: "status $status"}"
+                // A silent/app-store install can be refused by the device's verifier
+                // ("verification failure" / "install not allowed"). Retry with the normal
+                // installer the user confirms, which gets past that on most remotes.
+                val m = msg ?: "status $status"
+                if (!plainInstall) {
+                    plainInstall = true
+                    state = State.AVAILABLE
+                    message = null
+                    install(ctx)
+                } else {
+                    state = State.FAILED
+                    message = "Update failed: $m"
+                }
             }
         }
     }
