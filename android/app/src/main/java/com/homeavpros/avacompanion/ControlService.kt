@@ -29,7 +29,7 @@ class ControlService : AccessibilityService() {
             private set
     }
 
-    private class Stroke(val path: Path, val startTime: Long)
+    private class Stroke(val path: Path, val startTime: Long, val startX: Float, val startY: Float)
     private val strokes = HashMap<Long, Stroke>()
 
     override fun onServiceConnected() {
@@ -81,13 +81,20 @@ class ControlService : AccessibilityService() {
                 val x = sx(msg.optInt("x"), w)
                 val y = sy(msg.optInt("y"), h)
                 when (msg.optString("action")) {
-                    "down" -> strokes[id] = Stroke(Path().apply { moveTo(x, y) }, SystemClock.uptimeMillis())
+                    "down" -> strokes[id] = Stroke(Path().apply { moveTo(x, y) }, SystemClock.uptimeMillis(), x, y)
                     "move" -> strokes[id]?.path?.lineTo(x, y)
                     "up" -> {
                         val s = strokes.remove(id) ?: return
                         s.path.lineTo(x, y)
                         val duration = (SystemClock.uptimeMillis() - s.startTime).coerceIn(1, 10_000)
-                        dispatch(s.path, duration, displayId, onRejected)
+                        val moved = Math.hypot((x - s.startX).toDouble(), (y - s.startY).toDouble())
+                        // On a second screen (keypad), a short tap: click the button under it directly,
+                        // because injected gestures often don't take on secondary displays.
+                        if (displayId != 0 && moved < 24 && clickOnDisplay(displayId, x, y)) {
+                            // done
+                        } else {
+                            dispatch(s.path, duration, displayId, onRejected)
+                        }
                     }
                 }
             }
@@ -233,6 +240,40 @@ class ControlService : AccessibilityService() {
         shadowText = updated
         shadowKey = key
         shadowAt = now
+    }
+
+    /** Click the control at (x,y) on a specific display by finding its node, not by injecting a gesture. */
+    private fun clickOnDisplay(displayId: Int, x: Float, y: Float): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val perDisplay = try { windowsOnAllDisplays } catch (_: Exception) { return false }
+        val wins = perDisplay.get(displayId) ?: return false
+        var target: AccessibilityNodeInfo? = null
+        for (win in wins) {
+            val root = win.root ?: continue
+            val n = clickableAt(root, x.toInt(), y.toInt())
+            if (n != null) target = n // later (higher) windows win
+        }
+        val node = target ?: return false
+        // Click the node, or the nearest clickable parent
+        var n: AccessibilityNodeInfo? = node
+        while (n != null) {
+            if (n.isClickable && n.isEnabled) return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            n = n.parent
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    /** Deepest visible clickable node whose bounds contain (x,y). */
+    private fun clickableAt(node: AccessibilityNodeInfo?, x: Int, y: Int): AccessibilityNodeInfo? {
+        if (node == null) return null
+        val r = android.graphics.Rect().also { node.getBoundsInScreen(it) }
+        if (!r.contains(x, y)) return null
+        var result: AccessibilityNodeInfo? = if (node.isVisibleToUser && (node.isClickable || node.isEnabled)) node else null
+        for (i in 0 until node.childCount) {
+            val c = clickableAt(node.getChild(i), x, y)
+            if (c != null) result = c
+        }
+        return result
     }
 
     private fun pressEnter() {
