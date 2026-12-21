@@ -1,13 +1,13 @@
 {
-  "version": "3.10.0",
+  "version": "3.11.0",
   "minShell": "2.2.0",
-  "notes": "Remove button next to offline remotes",
+  "notes": "Updated the description",
   "files": {
     "server.js": "2079ff9050f7ce537be1680cf6da854de1a1566a0aa18dccea936f589926993b",
-    "package.json": "3f0b19bda382574e37a769b930c8372b2f5705b076a69fdbf4184c68441b1e9f",
+    "package.json": "2adf8d37b9f0e291d8c78f5f12970b4fee3a10ca103ca090c8a74c63f05226c2",
     "public/app.js": "a4fabe8c723675a9cb41fdf1c48894ae34b828c2bb9dd0ce9398217accf06670",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "d1d3625b415ccdf6865e2ffac9b86729f8c2b6dafc0af684b8aeeb35125d8740",
+    "public/index.html": "2a93afed2cfd590ff38263ad33b4ceb0fcbd89692fa43a389fbb58d43acc50ed",
     "public/style.css": "442dc2cbcd1b3b5b963a3c52f52a14429f6464643fcc23052d384ccbd50e166f"
   }
 }

@@ -114,7 +114,7 @@ class MainActivity : Activity() {
         // ---------- Main page ----------
         val column = column()
         column.addView(label("AVA Remote Companion", 22f, cText, bold = true))
-        column.addView(label("Lets the AVA Cinema Remote Companion Desktop app on your computer see and control this remote. No developer mode needed.", 14f, muted).apply {
+        column.addView(label("Lets your remote agent access this remote to help set it up and program it. No developer mode needed.", 14f, muted).apply {
             setPadding(0, dp(6), 0, dp(20))
         })
 
