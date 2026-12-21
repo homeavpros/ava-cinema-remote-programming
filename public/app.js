@@ -285,7 +285,7 @@ function codecFromSps(buf) {
 
 const KEYMAP = {
   Enter: 66, Backspace: 67, Delete: 112, Tab: 61, Escape: 4,
-  ArrowUp: 19, ArrowDown: 20, ArrowLeft: 21, ArrowRight: 22,
+  ArrowLeft: 21, ArrowRight: 22,
   PageUp: 92, PageDown: 93, Home: 122, End: 123,
 };
 
@@ -602,6 +602,14 @@ class ScreenView {
     }, { passive: false });
     c.addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Up/Down arrows scroll the screen (one notch per press, hold to keep scrolling)
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        const r = c.getBoundingClientRect();
+        const ev = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        this.send({ type: "scroll", ...this.toDevice(ev), hscroll: 0, vscroll: e.key === "ArrowUp" ? 3 : -3 });
+        e.preventDefault();
+        return;
+      }
       if (KEYMAP[e.key] !== undefined) {
         this.send({ type: "key", keycode: KEYMAP[e.key] });
         e.preventDefault();

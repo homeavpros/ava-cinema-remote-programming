@@ -1,11 +1,11 @@
 {
-  "version": "3.12.0",
+  "version": "3.13.0",
   "minShell": "2.2.0",
-  "notes": "AVA OS background on the Devices page with a faded panel",
+  "notes": "Up/Down arrows scroll the connected screen",
   "files": {
     "server.js": "2079ff9050f7ce537be1680cf6da854de1a1566a0aa18dccea936f589926993b",
-    "package.json": "1e7d08c0f3eddf14fe5d30ccf60435f300c1fa2dafbe49072ea39ee4d6668058",
-    "public/app.js": "a4fabe8c723675a9cb41fdf1c48894ae34b828c2bb9dd0ce9398217accf06670",
+    "package.json": "8206bfc83bb6924c09f3a7c5717bd15e04fd131fc41b1d0d72e37417aac8c038",
+    "public/app.js": "5e2913002ef1f871b227daade9d2f3fd058b28aff7cc7aebece4b19869b8cb84",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "2a93afed2cfd590ff38263ad33b4ceb0fcbd89692fa43a389fbb58d43acc50ed",
     "public/style.css": "29386daa9d524eed167dc1f8262a02641715d520398e7701c6e6f98d293f348e"
