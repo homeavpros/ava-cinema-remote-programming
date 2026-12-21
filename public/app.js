@@ -4,6 +4,34 @@ const $ = (id) => document.getElementById(id);
 const setupEl = $("setup");
 const mirrorEl = $("mirror");
 
+// Smooth zoom-and-crossfade between the Devices page and the live screen
+let switchTimer = null;
+function switchView(outEl, inEl, dir, onDone) {
+  if (switchTimer) { clearTimeout(switchTimer); switchTimer = null; }
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    outEl.hidden = true; inEl.hidden = false;
+    if (onDone) onDone();
+    return;
+  }
+  const enterFrom = dir === "forward" ? "vEnterFwd" : "vEnterBack";
+  const leaveTo = dir === "forward" ? "vLeaveFwd" : "vLeaveBack";
+  inEl.hidden = false;
+  inEl.classList.add("vTrans", enterFrom);
+  outEl.classList.add("vTrans", "vAbs");
+  void inEl.offsetWidth; // start from the pre-animation state
+  requestAnimationFrame(() => {
+    inEl.classList.remove(enterFrom);
+    outEl.classList.add(leaveTo);
+  });
+  switchTimer = setTimeout(() => {
+    switchTimer = null;
+    outEl.hidden = true;
+    outEl.classList.remove("vTrans", "vAbs", leaveTo);
+    inEl.classList.remove("vTrans");
+    if (onDone) onDone();
+  }, 320);
+}
+
 // ---------- setup screen ----------
 
 const ICON = (id) => `<svg><use href="#i-${id}"/></svg>`;
@@ -672,11 +700,10 @@ async function startMirror(serial, model) {
     setMsg("This browser can't decode the video stream. Please use a recent Chrome, Edge, Safari or Firefox.", "error");
     return;
   }
-  setupEl.hidden = true;
-  mirrorEl.hidden = false;
   document.body.classList.add("liveView");
   // Show the update banner inside the live layout (between the top bar and the screens)
   $("mirror").insertBefore($("updateBar"), $("stage"));
+  switchView(setupEl, mirrorEl, "forward");
   $("disconnectBtn").hidden = false;
   $("deviceName").textContent = model || serial;
   const screens = $("screens");
@@ -707,10 +734,8 @@ function stopMirror() {
   for (const v of views) v.close();
   views = [];
   $("screens").innerHTML = "";
-  mirrorEl.hidden = true;
-  setupEl.hidden = false;
-  document.body.classList.remove("liveView");
   document.body.prepend($("updateBar"));
+  switchView(mirrorEl, setupEl, "back", () => document.body.classList.remove("liveView"));
   $("disconnectBtn").hidden = true;
   $("deviceName").textContent = "";
   refreshDevices();
