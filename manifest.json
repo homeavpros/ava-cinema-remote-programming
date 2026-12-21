@@ -1,13 +1,13 @@
 {
-  "version": "3.14.0",
+  "version": "3.15.0",
   "minShell": "2.2.0",
-  "notes": "Smooth transition between the Devices page and the live screen",
+  "notes": "Bigger, smoother screen transition",
   "files": {
     "server.js": "2079ff9050f7ce537be1680cf6da854de1a1566a0aa18dccea936f589926993b",
-    "package.json": "251d3857a4a8bdc8cc42f6069acd885b74d5ad2611a1afbdfd3a1befa5af7ae5",
-    "public/app.js": "be0b01819a3f4e81b2e83df46fbe7fd9c17f6de08560bf6cce2112eaa1c346dd",
+    "package.json": "b5546efc5baa7e0f3bc308d1fdbb2c7412b795ad9499a52a1c2652952a18cde2",
+    "public/app.js": "500e13efcef3f0a2e7229ccba0e7a53f10fc7f2082fb8cac0959d7c3c5448190",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "2a93afed2cfd590ff38263ad33b4ceb0fcbd89692fa43a389fbb58d43acc50ed",
-    "public/style.css": "93d8eb5c60b885393d5bcf47a861fed84ccf25d6fb3c67b86343770076de5c8f"
+    "public/style.css": "5c1bb12a4f2978f170b6d44e5aef1db01a3a3bb657c6f903613a446b1f410b7b"
   }
 }

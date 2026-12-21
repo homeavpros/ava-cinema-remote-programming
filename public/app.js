@@ -29,7 +29,7 @@ function switchView(outEl, inEl, dir, onDone) {
     outEl.classList.remove("vTrans", "vAbs", leaveTo);
     inEl.classList.remove("vTrans");
     if (onDone) onDone();
-  }, 320);
+  }, 460);
 }
 
 // ---------- setup screen ----------

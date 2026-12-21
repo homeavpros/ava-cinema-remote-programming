@@ -329,14 +329,14 @@ details.alt summary:hover { color: var(--text); }
 .addressList li .removeRemote { flex: none; }
 
 /* ---- Devices <-> live screen transition ---- */
-.vTrans { transition: opacity .30s cubic-bezier(.22,.61,.36,1), transform .30s cubic-bezier(.22,.61,.36,1); will-change: opacity, transform; }
+.vTrans { transition: opacity .42s cubic-bezier(.22,.61,.36,1), transform .42s cubic-bezier(.22,.61,.36,1), filter .42s ease; will-change: opacity, transform, filter; }
 .vAbs { position: fixed; inset: 0; z-index: 3; }
 /* entering states (removed on the next frame to animate to normal) */
-.vEnterFwd { opacity: 0; transform: scale(1.03); }   /* zoom in toward the device */
-.vEnterBack { opacity: 0; transform: scale(0.97); }  /* pull back out to the list */
+.vEnterFwd { opacity: 0; transform: scale(1.12) translateY(12px); filter: blur(12px); }   /* zoom in toward the device */
+.vEnterBack { opacity: 0; transform: scale(0.88) translateY(-12px); filter: blur(12px); } /* pull back out to the list */
 /* leaving states */
-.vLeaveFwd { opacity: 0; transform: scale(0.97); }
-.vLeaveBack { opacity: 0; transform: scale(1.03); }
+.vLeaveFwd { opacity: 0; transform: scale(0.88) translateY(-10px); filter: blur(10px); }
+.vLeaveBack { opacity: 0; transform: scale(1.12) translateY(10px); filter: blur(10px); }
 @media (prefers-reduced-motion: reduce) {
   .vTrans { transition: none; }
 }
