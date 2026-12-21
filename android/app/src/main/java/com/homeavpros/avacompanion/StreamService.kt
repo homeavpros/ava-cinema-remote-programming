@@ -409,7 +409,7 @@ class StreamService : Service() {
                 val t = msg.optString("type")
                 if (t == "touch" || t == "scroll") {
                     main.post {
-                        ControlService.instance?.handle(msg, realW, realH, realW, realH, display) {
+                        ControlService.instance?.handle(msg, realW, realH, realW, realH, display, {
                             val now = System.currentTimeMillis()
                             if (now - lastRejectNotice > 5000) {
                                 lastRejectNotice = now
@@ -420,7 +420,15 @@ class StreamService : Service() {
                                     } catch (_: Exception) {}
                                 }
                             }
-                        }
+                        }, { report ->
+                            if (report.isNotEmpty()) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastRejectNotice > 3000) {
+                                    lastRejectNotice = now
+                                    thread { try { sendJson(out, JSONObject().put("type", "notice").put("text", "Keypad: $report")) } catch (_: Exception) {} }
+                                }
+                            }
+                        })
                     }
                 }
             }

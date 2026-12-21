@@ -68,7 +68,7 @@ class ControlService : AccessibilityService() {
     /** Called on the main thread. Video coordinates are scaled to the real screen. */
     fun handle(
         msg: JSONObject, videoW: Int, videoH: Int, screenW: Int, screenH: Int,
-        displayId: Int = 0, onRejected: (() -> Unit)? = null
+        displayId: Int = 0, onRejected: (() -> Unit)? = null, onReport: ((String) -> Unit)? = null
     ) {
         fun sx(x: Int, w: Int) = (x.toFloat() * screenW / maxOf(1, w)).coerceIn(0f, screenW - 1f)
         fun sy(y: Int, h: Int) = (y.toFloat() * screenH / maxOf(1, h)).coerceIn(0f, screenH - 1f)
@@ -88,10 +88,9 @@ class ControlService : AccessibilityService() {
                         s.path.lineTo(x, y)
                         val duration = (SystemClock.uptimeMillis() - s.startTime).coerceIn(1, 10_000)
                         val moved = Math.hypot((x - s.startX).toDouble(), (y - s.startY).toDouble())
-                        // On a second screen (keypad), a short tap: click the button under it directly,
-                        // because injected gestures often don't take on secondary displays.
-                        if (displayId != 0 && moved < 24 && clickOnDisplay(displayId, x, y)) {
-                            // done
+                        if (displayId != 0) {
+                            val tapped = tapOnDisplay(displayId, x, y, onReport)
+                            if (!tapped) dispatch(s.path, duration, displayId, onRejected)
                         } else {
                             dispatch(s.path, duration, displayId, onRejected)
                         }
@@ -242,28 +241,44 @@ class ControlService : AccessibilityService() {
         shadowAt = now
     }
 
-    /** Click the control at (x,y) on a specific display by finding its node, not by injecting a gesture. */
-    private fun clickOnDisplay(displayId: Int, x: Float, y: Float): Boolean {
-        if (Build.VERSION.SDK_INT < 30) return false
-        val perDisplay = try { windowsOnAllDisplays } catch (_: Exception) { return false }
-        val wins = perDisplay.get(displayId) ?: return false
+    /** Tap (x,y) on a specific display by clicking its node. Reports what it found for troubleshooting. */
+    private fun tapOnDisplay(displayId: Int, x: Float, y: Float, onReport: ((String) -> Unit)?): Boolean {
+        if (Build.VERSION.SDK_INT < 30) { onReport?.invoke("This remote's Android is too old to tap the keypad."); return false }
+        val perDisplay = try { windowsOnAllDisplays } catch (e: Exception) {
+            onReport?.invoke("Couldn't read windows (${e.message})."); return false
+        }
+        val ids = ArrayList<Int>()
+        for (i in 0 until perDisplay.size()) ids.add(perDisplay.keyAt(i))
+        val wins = perDisplay.get(displayId)
+        if (wins == null || wins.isEmpty()) {
+            onReport?.invoke("No windows on keypad display $displayId. Displays seen: $ids. Android isn't letting apps read this screen.")
+            return false
+        }
         var target: AccessibilityNodeInfo? = null
         for (win in wins) {
             val root = win.root ?: continue
             val n = clickableAt(root, x.toInt(), y.toInt())
-            if (n != null) target = n // later (higher) windows win
+            if (n != null) target = n
         }
-        val node = target ?: return false
-        // Click the node, or the nearest clickable parent
-        var n: AccessibilityNodeInfo? = node
+        if (target == null) {
+            onReport?.invoke("Keypad display $displayId: ${wins.size} window(s) but no button at (${x.toInt()},${y.toInt()}).")
+            return false
+        }
+        var n: AccessibilityNodeInfo? = target
         while (n != null) {
-            if (n.isClickable && n.isEnabled) return n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (n.isClickable && n.isEnabled) {
+                val ok = n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                onReport?.invoke(if (ok) "" else "Found the button but Android refused the click.")
+                return ok
+            }
             n = n.parent
         }
-        return node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val ok = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        onReport?.invoke(if (ok) "" else "Found a control but it isn't clickable.")
+        return ok
     }
 
-    /** Deepest visible clickable node whose bounds contain (x,y). */
+    /** Deepest visible clickable node    /** Deepest visible clickable node whose bounds contain (x,y). */
     private fun clickableAt(node: AccessibilityNodeInfo?, x: Int, y: Int): AccessibilityNodeInfo? {
         if (node == null) return null
         val r = android.graphics.Rect().also { node.getBoundsInScreen(it) }
