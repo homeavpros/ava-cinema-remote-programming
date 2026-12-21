@@ -1,13 +1,13 @@
 {
-  "version": "3.9.0",
+  "version": "3.9.1",
   "minShell": "2.2.0",
-  "notes": "AVA OS background behind the remote",
+  "notes": "Removed the Vol +/- buttons",
   "files": {
     "server.js": "5ce7bd3a53377cc4e818721d218cd43d46929aefac2489f7bc33ced8cb15b6aa",
-    "package.json": "872553ee4b926bab48231ee112b350bed5c8db4180f616e4e832f21f362bfcf3",
+    "package.json": "583fe72186f353817fcadcdbc6486791a2b3b67a5413293bf9973ba760700811",
     "public/app.js": "bd1f62cb345fe0e15369e05b6cd184f2ef5f467f1904bea6016f5b0860489841",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "61070a219204ef6b743a5530f9e6b25169ce30f96f1a50589422c148eab21c22",
+    "public/index.html": "d1d3625b415ccdf6865e2ffac9b86729f8c2b6dafc0af684b8aeeb35125d8740",
     "public/style.css": "8f59551dd5a206e4528c2a6859f26da963875bd3ae62fcf2c8b32a845b4cf538"
   }
 }
