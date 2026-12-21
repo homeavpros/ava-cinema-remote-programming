@@ -215,8 +215,8 @@ class MainActivity : Activity() {
             "2 · Tap the AVA Remote Companion switch. If a “Restricted setting” message pops up, close it, then come back here.",
             null, null))
         acc.addView(stepCard(
-            "3 · Open this app's App info page",
-            "Open App info", { openAppInfo() }))
+            "3 · Open your device's Apps list, then tap “AVA Remote Companion” to reach its App info page.",
+            "Open Apps", { openAppsList() }))
         acc.addView(stepCard(
             "4 · Tap ⋮ (top right) → “Allow restricted settings”, then come back here. (The ⋮ only appears after step 2.)",
             null, null))
@@ -314,11 +314,11 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    /** Open this app's own App info page (where the ⋮ “Allow restricted settings” menu is), with fallbacks. */
-    private fun openAppInfo() {
+    /** Open the device's Apps list (not this app's page), so the user picks AVA Remote Companion. */
+    private fun openAppsList() {
         val tries = listOf(
-            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_APPLICATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
         for (i in tries) { try { startActivity(i); return } catch (_: Exception) {} }
