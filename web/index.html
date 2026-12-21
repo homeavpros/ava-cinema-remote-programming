@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AVA Cinema Remote Companion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></symbol>
+      <symbol id="i-recents" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></symbol>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.1a8 8 0 1 0 11.4 0"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+      <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="5"/><rect x="9.5" y="5" width="5" height="5" rx="1.2"/><circle cx="12" cy="15" r="2"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- ===== Devices / setup ===== -->
+  <section id="setup" class="page">
+    <div class="cornerTools">
+      <button id="optionsBtn" class="btn secondary small" aria-haspopup="true" aria-expanded="false" aria-controls="optionsMenu"><svg><use href="#i-gear"/></svg>Options</button>
+      <div id="optionsMenu" class="optionsMenu" role="menu" hidden>
+        <button id="relayMenuBtn" class="menuItem" role="menuitem" aria-expanded="false"><svg><use href="#i-link"/></svg>Use a different relay</button>
+        <div id="relayPanel" class="menuPanel" hidden>
+          <p class="menuHint">Only needed if you run your own relay. Leave empty to use the built-in one.</p>
+          <form id="relayForm" class="inline">
+            <input id="relayInput" placeholder="relay address" autocomplete="off" spellcheck="false" aria-label="Relay address">
+            <button type="submit" class="btn secondary small">Save</button>
+          </form>
+          <button id="relayDefaultBtn" type="button" class="btn secondary small menuWide">Use default relay</button>
+          <p id="relayFormMsg" class="menuMsg" role="status"></p>
+        </div>
+      </div>
+    </div>
+    <div class="setupInner">
+      <div class="hero">
+        <div class="appIcon"><svg><use href="#i-remote"/></svg></div>
+        <h1>AVA Cinema Remote Companion</h1>
+        <p>Control and assist in programming of remotes onsite or offsite from this computer.</p>
+      </div>
+
+      <div class="sectionHead">
+        <h2>Online Remotes</h2>
+        <button id="refreshBtn" class="iconBtn" title="Refresh" aria-label="Refresh remotes"><svg><use href="#i-refresh"/></svg></button>
+      </div>
+      <ul id="deviceList" class="deviceList"></ul>
+
+      <p id="setupMsg" class="msg" role="status"></p>
+
+      <div class="sectionHead"><h2>Offline Remotes</h2></div>
+      <div class="card away">
+        <ul id="relayRemotes" class="addressList"></ul>
+        <p id="relayMsg" class="msg" role="status"></p>
+      </div>
+
+      <div class="sectionHead"><h2>Add remote with code</h2></div>
+      <div class="card away">
+        <p class="cardHint">On the remote, open the companion app → Options → Ashely’s Control Code, then type the code it shows. You’ll enter the Pairing PIN when you open it.</p>
+        <form id="addCodeForm" class="inline">
+          <input id="addCodeInput" placeholder="Code, like K7QM-2XPA" autocomplete="off" spellcheck="false" maxlength="12" aria-label="Code from the remote">
+          <button type="submit" class="btn secondary">Add remote</button>
+        </form>
+        <p id="addCodeMsg" class="msg" role="status"></p>
+      </div>
+
+      <p class="footnote">Published by Home AV Pros · Not affiliated with or endorsed by AVA.</p>
+    </div>
+  </section>
+
+  <!-- ===== Live view ===== -->
+  <section id="mirror" class="page" hidden>
+    <header class="topBar">
+      <button id="disconnectBtn" class="ghostBtn"><svg><use href="#i-back"/></svg>Remotes</button>
+      <div class="topTitle">
+        <span id="deviceName"></span>
+        <span id="liveChip" class="chip"><span class="dot"></span><span id="liveText">Connecting</span></span>
+      </div>
+      <span class="topSpacer"></span>
+    </header>
+
+    <div id="stage">
+      <div id="screens"></div>
+    </div>
+
+    <nav class="controlBar" aria-label="Remote buttons">
+      <button data-key="4"><svg><use href="#i-back"/></svg><span>Back</span></button>
+      <button data-key="3"><svg><use href="#i-home"/></svg><span>Home</span></button>
+      <button data-key="187"><svg><use href="#i-recents"/></svg><span>Recents</span></button>
+      <span class="sep"></span>
+      <button data-wake><svg><use href="#i-power"/></svg><span>Wake</span></button>
+    </nav>
+  </section>
+
+  <!-- ===== PIN popup ===== -->
+  <div id="pinDialog" class="dialogBackdrop" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pinDialogTitle">
+      <h3 id="pinDialogTitle">Enter PIN</h3>
+      <p class="dialogText">To connect to <strong id="pinDialogName">this remote</strong>, enter the Pairing PIN shown in the companion app on the remote. You only need to do this once.</p>
+      <form id="pinDialogForm" class="pinForm">
+        <input id="pinDialogInput" inputmode="numeric" maxlength="7" placeholder="000 000" autocomplete="off" aria-label="PIN from the remote">
+        <p id="pinDialogError" class="dialogError" role="alert" hidden></p>
+        <div class="dialogButtons">
+          <button type="button" id="pinDialogCancel" class="btn secondary">Cancel</button>
+          <button type="submit" id="pinDialogPair" class="btn primary">Connect</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

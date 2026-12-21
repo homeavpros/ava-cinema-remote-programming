@@ -1,0 +1,753 @@
+"use strict";
+
+// Browser version of the AVA Cinema Remote Companion desktop app.
+// It talks to a remote only through the Cloudflare relay (away-from-home path):
+// a browser can't do LAN discovery, direct LAN connections, or run adb.
+
+const $ = (id) => document.getElementById(id);
+const setupEl = $("setup");
+const mirrorEl = $("mirror");
+
+const DEFAULT_RELAY = "https://ava-remote-relay.holy-dawn-5738.workers.dev";
+const TE = new TextEncoder();
+const TD = new TextDecoder();
+
+function relayBase() {
+  return (localStorage.getItem("relayUrl") || DEFAULT_RELAY).replace(/\/+$/, "");
+}
+function wsBase() {
+  return relayBase().replace(/^http/, "ws");
+}
+function rand(n) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  let s = "";
+  for (let i = 0; i < n; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s;
+}
+function concat(a, b) {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0); out.set(b, a.length);
+  return out;
+}
+function frame(type, payload) {
+  const out = new Uint8Array(5 + payload.length);
+  out[0] = type;
+  new DataView(out.buffer).setUint32(1, payload.length, false);
+  out.set(payload, 5);
+  return out;
+}
+
+// Saved remotes live in the browser (localStorage), keyed by relay room.
+function loadRemotes() {
+  try { return JSON.parse(localStorage.getItem("remotes") || "{}") || {}; } catch { return {}; }
+}
+function saveRemotes(o) { localStorage.setItem("remotes", JSON.stringify(o)); }
+function normDisplays(d) {
+  return Array.isArray(d) && d.length
+    ? d.slice(0, 8).map((x) => ({ id: Number(x.id) || 0, width: Number(x.width) || 0, height: Number(x.height) || 0 }))
+    : [{ id: 0, width: 0, height: 0 }];
+}
+
+function setMsg(text, kind = "") {
+  const el = $("setupMsg");
+  if (!el) return;
+  el.textContent = text;
+  el.className = "msg" + (kind ? " " + kind : "");
+}
+
+// ---------- low-level relay connection (framed companion protocol over a WebSocket) ----------
+
+function openRelay(room, handlers) {
+  let ws;
+  try {
+    ws = new WebSocket(`${wsBase()}/ws?room=${encodeURIComponent(room)}&role=viewer&conn=${rand(20)}`);
+  } catch (e) {
+    setTimeout(() => handlers.onError && handlers.onError(), 0);
+    return { sendJson() {}, close() {}, bufferedAmount: () => 0, ws: null };
+  }
+  ws.binaryType = "arraybuffer";
+  let buf = new Uint8Array(0);
+  ws.onmessage = (e) => {
+    if (typeof e.data === "string") return;
+    const chunk = new Uint8Array(e.data);
+    buf = buf.length ? concat(buf, chunk) : chunk;
+    while (buf.length >= 5) {
+      const len = new DataView(buf.buffer, buf.byteOffset + 1, 4).getUint32(0, false);
+      if (buf.length < 5 + len) break;
+      const type = buf[0];
+      const payload = buf.subarray(5, 5 + len);
+      buf = buf.subarray(5 + len);
+      if (type === 1) {
+        let m; try { m = JSON.parse(TD.decode(payload)); } catch { continue; }
+        handlers.onJson && handlers.onJson(m);
+      } else if (type === 2) {
+        handlers.onVideo && handlers.onVideo(payload);
+      }
+    }
+  };
+  ws.onclose = (e) => handlers.onClose && handlers.onClose(e);
+  ws.onerror = () => handlers.onError && handlers.onError();
+  return {
+    ws,
+    sendJson(o) { if (ws.readyState === 1) ws.send(frame(1, TE.encode(JSON.stringify(o)))); },
+    close() { try { ws.onclose = null; ws.close(); } catch {} },
+    bufferedAmount() { return ws.bufferedAmount; },
+  };
+}
+
+// ---------- probes used for adding and for online/offline status ----------
+
+function probeInfo(room, timeoutMs = 12000) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const t = setTimeout(() => fin(() => reject(new Error("The code is right, but the remote didn't answer. Make sure the companion app is sharing, then try again."))), timeoutMs);
+    const c = openRelay(room, {
+      onJson(m) {
+        if (m.type === "hello") c.sendJson({ type: "info" });
+        else if (m.type === "info") fin(() => resolve({ id: m.id, name: m.name, displays: m.displays }));
+      },
+      onClose(e) { fin(() => reject(new Error(e && (e.code === 4404 || e.code === 4408) ? "The remote isn't connected to the relay. Make sure the companion app is sharing." : "Couldn't reach the remote."))); },
+      onError() { fin(() => reject(new Error("Couldn't reach the relay."))); },
+    });
+    function fin(cb) { if (done) return; done = true; clearTimeout(t); c.close(); cb(); }
+  });
+}
+
+function probeAlive(room, timeoutMs = 7000) {
+  return new Promise((resolve) => {
+    let done = false;
+    const t = setTimeout(() => fin(false), timeoutMs);
+    const c = openRelay(room, {
+      onJson(m) { if (m.type === "hello") fin(true); },
+      onClose() { fin(false); },
+      onError() { fin(false); },
+    });
+    function fin(v) { if (done) return; done = true; clearTimeout(t); c.close(); resolve(v); }
+  });
+}
+
+async function addByCode(code) {
+  const c = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!/^[A-HJ-NP-Z2-9]{8}$/.test(c)) throw new Error("Enter the 8-character code shown on the remote, like K7QM-2XPA.");
+  let r;
+  try { r = await fetch(`${relayBase()}/pair?code=${c}`); } catch { throw new Error("Couldn't reach the relay."); }
+  if (r.status === 404) throw new Error("That code wasn't found or has expired. Make a new one on the remote.");
+  if (r.status === 429) throw new Error("Too many tries. Wait a few minutes and try again.");
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.room) throw new Error("Your relay doesn't support codes yet, or couldn't be reached.");
+  const room = j.room;
+  const info = await probeInfo(room);
+  if (!info || !info.id) throw new Error("The remote didn't answer. Make sure the companion app is sharing, then try again.");
+  const remotes = loadRemotes();
+  remotes[room] = {
+    room,
+    id: String(info.id).slice(0, 64),
+    name: String(info.name || "AVA Remote").slice(0, 80),
+    displays: normDisplays(info.displays),
+    token: (remotes[room] && remotes[room].token) || "",
+  };
+  saveRemotes(remotes);
+  return remotes[room];
+}
+
+// ---------- Devices page ----------
+
+const aliveState = {};   // room -> boolean
+let probing = false;
+
+function remoteRowOnline(rem) {
+  const li = document.createElement("li");
+  li.className = "device";
+  const icon = document.createElement("div");
+  icon.className = "deviceIcon";
+  icon.innerHTML = '<svg><use href="#i-remote"/></svg><span class="dot green"></span>';
+  const text = document.createElement("div");
+  text.className = "deviceText";
+  const name = document.createElement("div");
+  name.className = "deviceName";
+  name.textContent = rem.name;
+  const sub = document.createElement("div");
+  sub.className = "deviceSub";
+  sub.textContent = "Online through the relay";
+  text.append(name, sub);
+  const btn = document.createElement("button");
+  btn.className = "btn primary";
+  btn.textContent = "Open";
+  btn.onclick = () => openRemote(rem.room);
+  li.append(icon, text, btn);
+  return li;
+}
+
+function renderRemotes() {
+  const remotes = Object.values(loadRemotes());
+  const online = $("deviceList");
+  const offline = $("relayRemotes");
+  online.innerHTML = "";
+  offline.innerHTML = "";
+
+  const onlineRemotes = remotes.filter((r) => aliveState[r.room]);
+  const offlineRemotes = remotes.filter((r) => !aliveState[r.room]);
+
+  if (!remotes.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "No remotes added yet. Use “Add remote with code” below with the code from the remote’s companion app.";
+    online.append(li);
+  } else if (!onlineRemotes.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "No remotes online right now. Make sure the companion app is sharing on the remote.";
+    online.append(li);
+  } else {
+    for (const r of onlineRemotes) online.append(remoteRowOnline(r));
+  }
+
+  for (const r of offlineRemotes) {
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="dot red"></span><span class="addr"></span><button class="btn secondary small removeRemote">Remove</button>';
+    li.querySelector(".addr").textContent = r.name;
+    li.querySelector(".removeRemote").onclick = () => removeRemote(r.room, r.name);
+    offline.append(li);
+  }
+  offline.hidden = !offlineRemotes.length;
+  const msgEl = $("relayMsg");
+  msgEl.className = "msg";
+  msgEl.textContent = !remotes.length ? "" : !offlineRemotes.length ? "All your remotes are online." : "";
+}
+
+function removeRemote(room, name) {
+  if (!window.confirm(`Remove "${name}"? You can add it back later with its code.`)) return;
+  const remotes = loadRemotes();
+  delete remotes[room];
+  saveRemotes(remotes);
+  delete aliveState[room];
+  renderRemotes();
+}
+
+async function refreshRemotes(manual = false) {
+  if (manual) $("refreshBtn").classList.add("spin");
+  renderRemotes();
+  if (probing) { if (manual) setTimeout(() => $("refreshBtn").classList.remove("spin"), 400); return; }
+  probing = true;
+  try {
+    const rooms = Object.keys(loadRemotes());
+    await Promise.all(rooms.map(async (room) => { aliveState[room] = await probeAlive(room); }));
+    renderRemotes();
+  } finally {
+    probing = false;
+    if (manual) setTimeout(() => $("refreshBtn").classList.remove("spin"), 400);
+  }
+}
+
+$("refreshBtn").onclick = () => refreshRemotes(true);
+
+$("addCodeForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $("addCodeMsg"), btn = e.target.querySelector("button");
+  msg.className = "msg";
+  msg.textContent = "Looking for the remote…";
+  btn.disabled = true;
+  try {
+    const rem = await addByCode($("addCodeInput").value);
+    $("addCodeInput").value = "";
+    aliveState[rem.room] = true;
+    msg.className = "msg ok";
+    msg.textContent = `Added ${rem.name}. It's under Online Remotes — click Open and enter its PIN.`;
+    renderRemotes();
+    refreshRemotes();
+  } catch (err) {
+    msg.className = "msg error";
+    msg.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+// ---------- Options menu (relay setting) ----------
+
+function setMenu(open) {
+  $("optionsMenu").hidden = !open;
+  $("optionsBtn").setAttribute("aria-expanded", String(open));
+}
+$("optionsBtn").onclick = (e) => { e.stopPropagation(); setMenu($("optionsMenu").hidden); };
+$("optionsMenu").addEventListener("click", (e) => e.stopPropagation());
+document.addEventListener("click", () => setMenu(false));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+$("relayMenuBtn").onclick = () => {
+  const panel = $("relayPanel");
+  panel.hidden = !panel.hidden;
+  $("relayMenuBtn").setAttribute("aria-expanded", String(!panel.hidden));
+  if (!panel.hidden) $("relayInput").focus();
+};
+function initRelayInput() {
+  const saved = localStorage.getItem("relayUrl");
+  $("relayInput").value = saved ? saved.replace(/^https?:\/\//, "") : "";
+}
+$("relayForm").onsubmit = (e) => {
+  e.preventDefault();
+  const msg = $("relayFormMsg");
+  let u = $("relayInput").value.trim().replace(/\/+$/, "");
+  if (!u) {
+    localStorage.removeItem("relayUrl");
+    msg.className = "menuMsg ok";
+    msg.textContent = "Using the built-in relay.";
+  } else {
+    if (!/^https?:\/\//.test(u)) u = "https://" + u;
+    if (!/^https:\/\//.test(u)) { msg.className = "menuMsg error"; msg.textContent = "The relay address must start with https://"; return; }
+    localStorage.setItem("relayUrl", u);
+    msg.className = "menuMsg ok";
+    msg.textContent = "Saved. Remotes need the same relay address.";
+  }
+  for (const k in aliveState) delete aliveState[k];
+  refreshRemotes();
+};
+$("relayDefaultBtn").onclick = () => {
+  $("relayInput").value = "";
+  $("relayForm").requestSubmit();
+};
+
+// Smooth zoom-and-crossfade between the Devices page and the live screen
+let switchTimer = null;
+function switchView(outEl, inEl, dir, onDone) {
+  if (switchTimer) { clearTimeout(switchTimer); switchTimer = null; }
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    outEl.hidden = true; inEl.hidden = false;
+    if (onDone) onDone();
+    return;
+  }
+  const enterFrom = dir === "forward" ? "vEnterFwd" : "vEnterBack";
+  const leaveTo = dir === "forward" ? "vLeaveFwd" : "vLeaveBack";
+  inEl.hidden = false;
+  inEl.classList.add("vTrans", enterFrom);
+  outEl.classList.add("vTrans", "vAbs");
+  void inEl.offsetWidth;
+  requestAnimationFrame(() => {
+    inEl.classList.remove(enterFrom);
+    outEl.classList.add(leaveTo);
+  });
+  switchTimer = setTimeout(() => {
+    switchTimer = null;
+    outEl.hidden = true;
+    outEl.classList.remove("vTrans", "vAbs", leaveTo);
+    inEl.classList.remove("vTrans");
+    if (onDone) onDone();
+  }, 320);
+}
+
+// ---------- video decode (one live view per screen) ----------
+
+const hex2 = (n) => n.toString(16).padStart(2, "0");
+function codecFromSps(buf) {
+  for (let i = 0; i + 6 < buf.length; i++) {
+    if (buf[i] === 0 && buf[i + 1] === 0 && buf[i + 2] === 1 && (buf[i + 3] & 0x1f) === 7) {
+      return "avc1." + hex2(buf[i + 4]) + hex2(buf[i + 5]) + hex2(buf[i + 6]);
+    }
+  }
+  return "avc1.42e01f";
+}
+
+const KEYMAP = {
+  Enter: 66, Backspace: 67, Delete: 112, Tab: 61, Escape: 4,
+  ArrowLeft: 21, ArrowRight: 22,
+  PageUp: 92, PageDown: 93, Home: 122, End: 123,
+};
+
+class ScreenView {
+  constructor(room, display, label, width, height) {
+    this.room = room;
+    this.display = display;
+    this.decoder = null;
+    this.pendingConfig = null;
+    this.waitingForKey = true;
+    this.conn = null;
+    this.token = "";
+    this.pointers = new Map();
+    this.nextFinger = 0;
+
+    this.el = document.createElement("div");
+    this.el.className = "screenWrap";
+    this.canvas = document.createElement("canvas");
+    this.canvas.className = "screen";
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute("aria-label", `${label}. Click to tap, drag to swipe, type to enter text.`);
+    this.canvas.width = width || 360;
+    this.canvas.height = height || 640;
+    this.ctx = this.canvas.getContext("2d");
+    this.ctx.fillStyle = "#000";
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.overlay = document.createElement("div");
+    this.overlay.className = "overlay";
+    this.rotation = display === 0 ? 0 : 180;
+    this.mirror = false;
+    this.notice = document.createElement("div");
+    this.notice.className = "screenNotice";
+    this.notice.hidden = true;
+    this.el.append(this.canvas, this.overlay, this.notice);
+    this.showOverlay("Connecting…");
+    this.bindInput();
+  }
+
+  showOverlay(text, isError = false) {
+    this.overlay.classList.remove("pin");
+    this.overlay.textContent = text;
+    this.overlay.classList.toggle("error", isError);
+    this.overlay.hidden = false;
+    updateLiveChip();
+  }
+
+  get failed() { return this.overlay.classList.contains("error"); }
+
+  send(obj) { if (this.conn) this.conn.sendJson(obj); }
+  auth(pin = "") { this.send({ type: "auth", token: this.token || "", pin, display: this.display }); }
+
+  askPin(wrong) {
+    this.showOverlay("Waiting for the PIN…");
+    const dlg = $("pinDialog"), input = $("pinDialogInput"), err = $("pinDialogError");
+    $("pinDialogName").textContent = $("deviceName").textContent || "this remote";
+    err.textContent = wrong ? "That PIN didn’t match. Try again." : "";
+    err.hidden = !wrong;
+    input.value = "";
+    $("pinDialogPair").disabled = false;
+    pinDialogView = this;
+    dlg.hidden = false;
+    setTimeout(() => input.focus(), 50);
+  }
+
+  connect() {
+    this.token = (loadRemotes()[this.room] || {}).token || "";
+    this.conn = openRelay(this.room, {
+      onJson: (m) => this.onJson(m),
+      onVideo: (p) => { try { this.handleVideo(p); } catch (e) { console.warn(e); } },
+      onClose: (e) => {
+        if (this.failed) return;
+        this.showOverlay(e && (e.code === 4404 || e.code === 4408)
+          ? "The remote isn't connected to the relay. Make sure the companion app is sharing."
+          : "Disconnected from the remote.", true);
+      },
+      onError: () => { if (!this.failed) this.showOverlay("Couldn't reach the relay.", true); },
+    });
+  }
+
+  onJson(m) {
+    if (m.type === "hello") this.auth(this.token ? "" : "");
+    else if (m.type === "authfail") {
+      if (this.display === 0) this.askPin(m.reason === "wrong-pin");
+      else { clearTimeout(this.retry); this.retry = setTimeout(() => { if (this.conn) this.auth(); }, 1500); }
+    } else if (m.type === "token") {
+      this.token = m.token;
+      const rs = loadRemotes();
+      if (rs[this.room]) { rs[this.room].token = m.token; saveRemotes(rs); }
+    } else if (m.type === "ready") {
+      if (pinDialogView === this) closePinDialog();
+      this.realWidth = m.width || 0;
+      this.realHeight = m.height || 0;
+      if (this === views[0]) $("deviceName").textContent = m.name || m.deviceName || "";
+      this.showOverlay("Waiting for video…");
+      if (this.display === 0) { clearInterval(this.wake); this.wake = setInterval(() => this.send({ type: "key", keycode: 224 }), 20000); }
+    } else if (m.type === "notice") {
+      if (!this.overlay.hidden) this.showOverlay(m.text, true);
+      else { this.notice.textContent = m.text; this.notice.hidden = false; }
+    }
+  }
+
+  createDecoder() {
+    if (this.decoder && this.decoder.state !== "closed") { try { this.decoder.close(); } catch {} }
+    this.decoder = new VideoDecoder({
+      output: (frame) => {
+        this.paint(frame, frame.displayWidth, frame.displayHeight);
+        frame.close();
+        if (!this.overlay.hidden && !this.failed) { this.overlay.hidden = true; updateLiveChip(); }
+      },
+      error: (e) => { console.warn("Decoder error", e); this.waitingForKey = true; this.send({ type: "reset" }); },
+    });
+    this.decoder.configure({ codec: codecFromSps(this.pendingConfig), optimizeForLatency: true });
+  }
+
+  handleVideo(bytes) {
+    if (bytes[0] & 16) { this.drawImage(bytes.subarray(9)); return; }
+    const isConfig = (bytes[0] & 1) !== 0;
+    const isKey = (bytes[0] & 2) !== 0;
+    const pts = Number(new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getBigUint64(1, false));
+    const data = bytes.subarray(9);
+
+    if (isConfig) { this.pendingConfig = data.slice(); this.createDecoder(); this.waitingForKey = true; return; }
+    if (!this.pendingConfig) return;
+    if (!this.decoder || this.decoder.state !== "configured") { if (!isKey) return; this.createDecoder(); }
+    if (this.waitingForKey && !isKey) return;
+
+    let payload = data;
+    if (isKey) {
+      payload = new Uint8Array(this.pendingConfig.length + data.length);
+      payload.set(this.pendingConfig, 0);
+      payload.set(data, this.pendingConfig.length);
+    }
+    this.waitingForKey = false;
+    if (!isKey && this.decoder.decodeQueueSize > 3) {
+      this.waitingForKey = true;
+      const now = performance.now();
+      if (!this.lastReset || now - this.lastReset > 500) { this.lastReset = now; this.send({ type: "reset" }); }
+      return;
+    }
+    this.decoder.decode(new EncodedVideoChunk({ type: isKey ? "key" : "delta", timestamp: pts, data: payload }));
+  }
+
+  drawImage(jpeg) {
+    if (this.imageBusy) return;
+    this.imageBusy = true;
+    createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }))
+      .then((bmp) => {
+        this.paint(bmp, this.realWidth || bmp.width, this.realHeight || bmp.height);
+        bmp.close();
+        if (!this.overlay.hidden && !this.failed) { this.overlay.hidden = true; updateLiveChip(); }
+      })
+      .catch(() => {})
+      .finally(() => { this.imageBusy = false; });
+  }
+
+  updateCenter(src, srcW, srcH) {
+    if (this.display === 0) { this.offX = 0; this.offY = 0; return; }
+    const now = performance.now();
+    if (this.centerAt && now - this.centerAt < 1500 && this.box && this.box.sw === srcW) return;
+    this.centerAt = now;
+    const pw = Math.min(160, srcW), ph = Math.max(1, Math.round(srcH * (pw / srcW)));
+    if (!this.probe) this.probe = document.createElement("canvas");
+    this.probe.width = pw; this.probe.height = ph;
+    const pctx = this.probe.getContext("2d", { willReadFrequently: true });
+    pctx.drawImage(src, 0, 0, pw, ph);
+    const px = pctx.getImageData(0, 0, pw, ph).data;
+    let x0 = pw, y0 = ph, x1 = -1, y1 = -1;
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        const i = (y * pw + x) * 4;
+        if (px[i] > 16 || px[i + 1] > 16 || px[i + 2] > 16) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return;
+    const kx = srcW / pw, ky = srcH / ph;
+    const cx0 = x0 * kx, cx1 = (x1 + 1) * kx, cy0 = y0 * ky, cy1 = (y1 + 1) * ky;
+    let ox = Math.round(srcW / 2 - (cx0 + cx1) / 2);
+    let oy = Math.round(srcH / 2 - (cy0 + cy1) / 2);
+    if (Math.abs(ox) < 4) ox = 0;
+    if (Math.abs(oy) < 4) oy = 0;
+    this.offX = ox; this.offY = oy; this.box = { sw: srcW };
+  }
+
+  paint(src, srcW, srcH) {
+    if (src !== this.raw) {
+      if (!this.raw) this.raw = document.createElement("canvas");
+      if (this.raw.width !== srcW || this.raw.height !== srcH) { this.raw.width = srcW; this.raw.height = srcH; }
+      this.raw.getContext("2d").drawImage(src, 0, 0, srcW, srcH);
+      src = this.raw;
+    }
+    this.srcW = srcW; this.srcH = srcH;
+    this.updateCenter(src, srcW, srcH);
+    const ox = this.offX || 0, oy = this.offY || 0;
+    let drawSrc = src;
+    if (ox !== 0 || oy !== 0) {
+      if (!this.centered) this.centered = document.createElement("canvas");
+      if (this.centered.width !== srcW || this.centered.height !== srcH) { this.centered.width = srcW; this.centered.height = srcH; }
+      const cc = this.centered.getContext("2d");
+      cc.fillStyle = "#000"; cc.fillRect(0, 0, srcW, srcH);
+      cc.drawImage(src, ox, oy);
+      drawSrc = this.centered;
+    }
+    const rot = this.rotation, swap = rot === 90 || rot === 270;
+    const cw = swap ? srcH : srcW, ch = swap ? srcW : srcH;
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw; this.canvas.height = ch; layoutScreens();
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (this.mirror) { ctx.translate(cw, 0); ctx.scale(-1, 1); }
+    if (rot === 90) { ctx.translate(cw, 0); ctx.rotate(Math.PI / 2); }
+    else if (rot === 180) { ctx.translate(cw, ch); ctx.rotate(Math.PI); }
+    else if (rot === 270) { ctx.translate(0, ch); ctx.rotate(-Math.PI / 2); }
+    ctx.drawImage(drawSrc, 0, 0, srcW, srcH);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  toDevice(e) {
+    const c = this.canvas;
+    const r = c.getBoundingClientRect();
+    let cx = ((e.clientX - r.left) / r.width) * c.width;
+    let cy = ((e.clientY - r.top) / r.height) * c.height;
+    const sw = this.srcW || c.width, sh = this.srcH || c.height;
+    if (this.mirror) cx = c.width - 1 - cx;
+    let x = cx, y = cy;
+    if (this.rotation === 90) { x = cy; y = sh - 1 - cx; }
+    else if (this.rotation === 180) { x = sw - 1 - cx; y = sh - 1 - cy; }
+    else if (this.rotation === 270) { x = sw - 1 - cy; y = cx; }
+    x -= (this.offX || 0); y -= (this.offY || 0);
+    return { x: Math.max(0, Math.min(sw - 1, Math.round(x))), y: Math.max(0, Math.min(sh - 1, Math.round(y))), w: sw, h: sh };
+  }
+
+  bindInput() {
+    const c = this.canvas;
+    const fingerId = (e) => (e.pointerType === "mouse" ? -2 : this.nextFinger++ % 10);
+    c.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || this.failed) return;
+      c.focus();
+      c.setPointerCapture(e.pointerId);
+      const id = fingerId(e);
+      this.pointers.set(e.pointerId, id);
+      this.send({ type: "touch", action: "down", pointerId: id, ...this.toDevice(e) });
+      e.preventDefault();
+    });
+    c.addEventListener("pointermove", (e) => {
+      if (!this.pointers.has(e.pointerId)) return;
+      this.send({ type: "touch", action: "move", pointerId: this.pointers.get(e.pointerId), ...this.toDevice(e) });
+    });
+    const end = (e) => {
+      if (!this.pointers.has(e.pointerId)) return;
+      this.send({ type: "touch", action: "up", pointerId: this.pointers.get(e.pointerId), ...this.toDevice(e) });
+      this.pointers.delete(e.pointerId);
+    };
+    c.addEventListener("pointerup", end);
+    c.addEventListener("pointercancel", end);
+    c.addEventListener("contextmenu", (e) => e.preventDefault());
+    c.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const step = (d) => (d === 0 ? 0 : Math.max(-4, Math.min(4, -d / 50)));
+      this.send({ type: "scroll", ...this.toDevice(e), hscroll: step(e.deltaX), vscroll: step(e.deltaY) });
+    }, { passive: false });
+    c.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        const r = c.getBoundingClientRect();
+        const ev = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+        this.send({ type: "scroll", ...this.toDevice(ev), hscroll: 0, vscroll: e.key === "ArrowUp" ? 3 : -3 });
+        e.preventDefault();
+        return;
+      }
+      if (KEYMAP[e.key] !== undefined) { this.send({ type: "key", keycode: KEYMAP[e.key] }); e.preventDefault(); }
+      else if (e.key.length === 1) { this.send({ type: "text", text: e.key }); e.preventDefault(); }
+    });
+    c.addEventListener("focus", () => (lastFocused = this));
+  }
+
+  close() {
+    clearInterval(this.wake);
+    clearTimeout(this.retry);
+    if (this.conn) { this.conn.close(); this.conn = null; }
+    if (this.decoder && this.decoder.state !== "closed") { try { this.decoder.close(); } catch {} }
+    this.decoder = null;
+  }
+}
+
+// ---------- live session ----------
+
+let views = [];
+let lastFocused = null;
+
+function layoutScreens() {
+  if (!views.length) return;
+  const stage = $("stage");
+  const gap = 14;
+  const availW = stage.clientWidth - 32;
+  const availH = stage.clientHeight - 32 - gap * (views.length - 1);
+  const maxW = Math.max(...views.map((v) => v.canvas.width));
+  const sumH = views.reduce((a, v) => a + v.canvas.height, 0);
+  const scale = Math.max(0.05, Math.min(availW / maxW, availH / sumH, 1.5));
+  for (const v of views) {
+    v.canvas.style.width = Math.round(v.canvas.width * scale) + "px";
+    v.canvas.style.height = Math.round(v.canvas.height * scale) + "px";
+  }
+}
+window.addEventListener("resize", layoutScreens);
+
+function updateLiveChip() {
+  const chip = $("liveChip"), text = $("liveText");
+  chip.className = "chip";
+  if (!views.length) { text.textContent = "Connecting"; return; }
+  if (views.some((v) => v.failed)) { chip.classList.add("error"); text.textContent = "Problem"; }
+  else if (views.every((v) => v.overlay.hidden)) { chip.classList.add("live"); text.textContent = "Live"; }
+  else text.textContent = "Connecting";
+}
+
+function labelFor(d, displays) {
+  if (displays.length === 1) return "Screen";
+  if (d.id === displays[0].id) return "Main screen";
+  if (displays.length === 2) return "Keypad";
+  return `Screen ${d.id}`;
+}
+
+function openRemote(room) {
+  if (typeof VideoDecoder === "undefined") {
+    setMsg("This browser can't decode the video stream. Please use a recent Chrome or Edge.", "error");
+    return;
+  }
+  const rem = loadRemotes()[room];
+  if (!rem) return;
+  document.body.classList.add("liveView");
+  switchView(setupEl, mirrorEl, "forward");
+  $("disconnectBtn").hidden = false;
+  $("deviceName").textContent = rem.name;
+  const screens = $("screens");
+  screens.innerHTML = "";
+  updateLiveChip();
+
+  const displays = (rem.displays && rem.displays.length ? rem.displays.slice() : [{ id: 0 }]);
+  displays.sort((a, b) => (a.id === 0 ? -1 : b.id === 0 ? 1 : a.id - b.id));
+  views = displays.map((d) => new ScreenView(room, d.id, labelFor(d, displays), d.width, d.height));
+  for (const v of views) { screens.append(v.el); v.connect(); }
+  layoutScreens();
+  updateLiveChip();
+  lastFocused = views[0];
+  views[0].canvas.focus();
+}
+
+function stopMirror() {
+  for (const v of views) v.close();
+  views = [];
+  $("screens").innerHTML = "";
+  switchView(mirrorEl, setupEl, "back", () => document.body.classList.remove("liveView"));
+  $("disconnectBtn").hidden = true;
+  $("deviceName").textContent = "";
+  refreshRemotes();
+}
+$("disconnectBtn").onclick = stopMirror;
+
+document.addEventListener("paste", (e) => {
+  const v = views.find((x) => x.canvas === document.activeElement);
+  const text = e.clipboardData && e.clipboardData.getData("text");
+  if (v && text) v.send({ type: "text", text });
+});
+
+document.querySelectorAll(".controlBar button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const v = views[0];
+    if (!v) return;
+    if (btn.hasAttribute("data-wake")) v.send({ type: "wake" });
+    else v.send({ type: "key", keycode: Number(btn.dataset.key) });
+    (lastFocused || v).canvas.focus();
+  });
+});
+
+// ----- PIN popup -----
+let pinDialogView = null;
+function closePinDialog() { $("pinDialog").hidden = true; pinDialogView = null; }
+$("pinDialogForm").onsubmit = (e) => {
+  e.preventDefault();
+  const pin = $("pinDialogInput").value.replace(/\D/g, "");
+  if (pin.length !== 6) {
+    $("pinDialogError").textContent = "The PIN has 6 digits.";
+    $("pinDialogError").hidden = false;
+    $("pinDialogInput").focus();
+    return;
+  }
+  const v = pinDialogView;
+  $("pinDialogPair").disabled = true;
+  $("pinDialogError").hidden = true;
+  if (v) { v.showOverlay("Pairing…"); v.auth(pin); }
+};
+$("pinDialogCancel").onclick = () => { closePinDialog(); $("disconnectBtn").click(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("pinDialog").hidden) $("pinDialogCancel").click(); });
+
+// ---------- start ----------
+initRelayInput();
+renderRemotes();
+refreshRemotes();
+setInterval(() => { if (!setupEl.hidden) refreshRemotes(); }, 15000);

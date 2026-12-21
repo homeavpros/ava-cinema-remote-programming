@@ -64,7 +64,15 @@ export class Room {
   // "Add a remote" codes (only used in the room named "directory")
   async pair(request) {
     const url = new URL(request.url);
-    const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: {
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": "content-type",
+        "access-control-max-age": "86400",
+      } });
+    }
+    const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "access-control-allow-origin": "*" } });
     if (request.method === "POST") {
       let body = {};
       try { body = await request.json(); } catch {}
