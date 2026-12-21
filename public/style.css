@@ -303,3 +303,6 @@ details.alt summary:hover { color: var(--text); }
 .dialogError { margin: 8px 0 0; font-size: 13px; color: var(--red); }
 .dialogButtons { display: flex; gap: 10px; margin-top: 16px; }
 .dialogButtons .btn { flex: 1; justify-content: center; }
+.addressList li { display: flex; align-items: center; gap: 10px; }
+.addressList li .addr { flex: 1; }
+.addressList li .removeRemote { flex: none; }

@@ -462,6 +462,15 @@ function relayUrl() {
 function knownRemotes() {
   try { const v = JSON.parse(readFileSync(knownRemotesFile(), "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; }
 }
+async function forgetRemote(id) {
+  const all = knownRemotes();
+  if (!all[id]) return false;
+  delete all[id];
+  await writeFile(knownRemotesFile(), JSON.stringify(all, null, 2));
+  companions.delete(id);
+  relayErrors.delete(id);
+  return true;
+}
 async function rememberRemote(id, info) {
   if (!id || !/^[a-f0-9]{32}$/.test(info.room || "")) return;
   const all = knownRemotes();
@@ -1105,6 +1114,14 @@ const server = createServer(async (req, res) => {
       res.end();
       return;
     }
+    if (req.method === "POST" && url.pathname === "/api/relay/remove") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const { id } = await readBody(req);
+      const clean = String(id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+      if (!clean) return sendJson(res, 400, { error: "Missing remote." });
+      const ok = await forgetRemote(clean);
+      return sendJson(res, 200, { removed: ok });
+    }
     if (req.method === "POST" && url.pathname === "/api/relay/add") {
       // Add a remote that has never been on this network, using the code it shows
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
@@ -1169,6 +1186,7 @@ const server = createServer(async (req, res) => {
         const live = !!(c && Date.now() - c.seen < 20000);
         const why = relayErrors.get(id);
         return {
+          id,
           name: r.name,
           online: live,
           where: live ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi") : "Not online",

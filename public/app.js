@@ -111,8 +111,9 @@ function renderRelay(r) {
   const offline = remotes.filter((x) => !x.online);
   for (const rem of offline) {
     const li = document.createElement("li");
-    li.innerHTML = '<span class="dot red"></span><span class="addr"></span>';
+    li.innerHTML = '<span class="dot red"></span><span class="addr"></span><button class="btn secondary small removeRemote">Remove</button>';
     li.querySelector(".addr").textContent = rem.name;
+    li.querySelector(".removeRemote").onclick = () => removeRemote(rem.id, rem.name);
     list.append(li);
   }
   list.hidden = !offline.length;
@@ -120,6 +121,19 @@ function renderRelay(r) {
   msgEl.className = "msg";
   msgEl.textContent = !remotes.length ? "No remotes added yet."
     : !offline.length ? "All your remotes are online." : "";
+}
+
+async function removeRemote(id, name) {
+  if (!id) return;
+  const ok = window.confirm(`Remove "${name}" from this computer? You can add it back later with its code.`);
+  if (!ok) return;
+  try {
+    await api("/api/relay/remove", { id });
+    refreshRelay();
+    refreshDevices();
+  } catch (err) {
+    const m = $("relayMsg"); m.className = "msg error"; m.textContent = err.message;
+  }
 }
 
 async function refreshRelay() {

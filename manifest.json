@@ -1,13 +1,13 @@
 {
-  "version": "3.9.1",
+  "version": "3.10.0",
   "minShell": "2.2.0",
-  "notes": "Removed the Vol +/- buttons",
+  "notes": "Remove button next to offline remotes",
   "files": {
-    "server.js": "5ce7bd3a53377cc4e818721d218cd43d46929aefac2489f7bc33ced8cb15b6aa",
-    "package.json": "583fe72186f353817fcadcdbc6486791a2b3b67a5413293bf9973ba760700811",
-    "public/app.js": "bd1f62cb345fe0e15369e05b6cd184f2ef5f467f1904bea6016f5b0860489841",
+    "server.js": "2079ff9050f7ce537be1680cf6da854de1a1566a0aa18dccea936f589926993b",
+    "package.json": "3f0b19bda382574e37a769b930c8372b2f5705b076a69fdbf4184c68441b1e9f",
+    "public/app.js": "a4fabe8c723675a9cb41fdf1c48894ae34b828c2bb9dd0ce9398217accf06670",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "d1d3625b415ccdf6865e2ffac9b86729f8c2b6dafc0af684b8aeeb35125d8740",
-    "public/style.css": "8f59551dd5a206e4528c2a6859f26da963875bd3ae62fcf2c8b32a845b4cf538"
+    "public/style.css": "442dc2cbcd1b3b5b963a3c52f52a14429f6464643fcc23052d384ccbd50e166f"
   }
 }
