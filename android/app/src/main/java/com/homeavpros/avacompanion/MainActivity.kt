@@ -155,6 +155,7 @@ class MainActivity : Activity() {
         val opts = subPage("Options", "main")
         accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
         opts.addView(accessMenuButton)
+        opts.addView(menuButton("Change remote's name") { openAboutDevice() })
         keyboardMenuButton = menuButton("Hide keyboard while connected") {
             AppState.setHideKeyboardWhenConnected(this, !AppState.hideKeyboardWhenConnected(this))
             refresh()
@@ -301,6 +302,17 @@ class MainActivity : Activity() {
         )
         for (i in tries) { try { startActivity(i); return } catch (_: Exception) {} }
         AppState.lastError = "Couldn't open Settings. Open it yourself: Settings → Accessibility → AVA Remote Companion."
+        refresh()
+    }
+
+    /** Open the device's About screen, where the remote's name can be changed. */
+    private fun openAboutDevice() {
+        val tries = listOf(
+            Intent(Settings.ACTION_DEVICE_INFO_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        for (i in tries) { try { startActivity(i); return } catch (_: Exception) {} }
+        AppState.lastError = "Couldn't open Settings. Open it yourself: Settings → About → Device name."
         refresh()
     }
 
