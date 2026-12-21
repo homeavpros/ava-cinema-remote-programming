@@ -278,7 +278,7 @@ class ControlService : AccessibilityService() {
         return ok
     }
 
-    /** Deepest visible clickable node    /** Deepest visible clickable node whose bounds contain (x,y). */
+    /** Deepest visible clickable node whose bounds contain (x,y). */
     private fun clickableAt(node: AccessibilityNodeInfo?, x: Int, y: Int): AccessibilityNodeInfo? {
         if (node == null) return null
         val r = android.graphics.Rect().also { node.getBoundsInScreen(it) }
