@@ -93,6 +93,28 @@ function deviceRow(d) {
         finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
       };
       li.append(tone);
+
+      const reach = document.createElement("button");
+      reach.className = "btn secondary";
+      const on = d.reachable !== false;
+      reach.textContent = on ? "Reachable: On" : "Reachable: Off";
+      reach.title = on
+        ? "This remote stays reachable in the background so you can locate and connect to it without anyone sharing. Click to turn off."
+        : "Turn on to keep this remote reachable in the background (locate tone and connect without sharing).";
+      reach.onclick = async () => {
+        reach.disabled = true;
+        const was = reach.textContent;
+        reach.textContent = "Saving…";
+        try {
+          await api("/api/relay/reachable", { serial: d.serial, on: !on });
+          setTimeout(() => refreshDevices(), 600);
+        } catch (e) {
+          setMsg(e.message, "error");
+          reach.textContent = was;
+          reach.disabled = false;
+        }
+      };
+      li.append(reach);
     }
     const btn = document.createElement("button");
     btn.className = "btn primary";

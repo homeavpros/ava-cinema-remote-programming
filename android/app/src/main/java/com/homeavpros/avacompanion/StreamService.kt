@@ -272,7 +272,8 @@ class StreamService : Service() {
                     val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
                     sendJson(out, JSONObject().put("type", "info").put("id", id).put("name", deviceName())
                         .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
-                        .put("room", RelayClient.room(this)))
+                        .put("room", RelayClient.room(this))
+                        .put("reachable", AppState.alwaysReachable(this)))
                     continue
                 }
                 if (!authed) {
@@ -300,6 +301,8 @@ class StreamService : Service() {
                     // A paired computer can pass along its relay address with any connection
                     val relay = msg.optString("relay")
                     if (relay.isNotEmpty()) RelayClient.setRelayUrl(this, relay)
+                    // A paired computer can turn "always reachable" on or off from afar
+                    if (msg.has("reachable")) AppState.setAlwaysReachable(this, msg.optBoolean("reachable", true))
                     val display = msg.optInt("display", 0)
                     if (msg.optBoolean("tone")) {
                         // Play a short locate beep so the dealer can find this remote
@@ -567,6 +570,7 @@ class StreamService : Service() {
                     .put("id", id).put("name", deviceName()).put("port", AppState.TCP_PORT)
                     .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
                     .put("room", RelayClient.room(this))
+                    .put("reachable", AppState.alwaysReachable(this))
                     .toString().toByteArray()
                 for (addr in broadcastAddresses()) {
                     try { socket.send(DatagramPacket(msg, msg.size, addr, AppState.BEACON_PORT)) } catch (_: Exception) {}
@@ -588,18 +592,7 @@ class StreamService : Service() {
     }
 
     /** A loud, short series of beeps on the alarm stream, so the remote can be located. */
-    private fun playLocateTone() {
-        try {
-            val tg = ToneGenerator(AudioManager.STREAM_ALARM, 100)
-            thread(name = "locate-tone") {
-                try {
-                    repeat(6) { tg.startTone(ToneGenerator.TONE_CDMA_HIGH_L, 350); Thread.sleep(500) }
-                    Thread.sleep(300)
-                } catch (_: Exception) {}
-                try { tg.release() } catch (_: Exception) {}
-            }
-        } catch (_: Exception) {}
-    }
+    private fun playLocateTone() = Tones.locate()
 
     private fun deviceName(): String {
         AppState.remoteName(this)?.let { return it }
@@ -658,6 +651,8 @@ class StreamService : Service() {
         try { projection?.stop() } catch (_: Exception) {}
         try { wakeLock?.release() } catch (_: Exception) {}
         try { wifiLock?.release() } catch (_: Exception) {}
+        // Hand the port back to the always-reachable background service, if enabled
+        ReachService.ensure(applicationContext)
         super.onDestroy()
     }
 }

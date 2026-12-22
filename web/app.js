@@ -104,7 +104,7 @@ function probeInfo(room, timeoutMs = 12000) {
     const c = openRelay(room, {
       onJson(m) {
         if (m.type === "hello") c.sendJson({ type: "info" });
-        else if (m.type === "info") fin(() => resolve({ id: m.id, name: m.name, displays: m.displays }));
+        else if (m.type === "info") fin(() => resolve({ id: m.id, name: m.name, displays: m.displays, reachable: m.reachable }));
       },
       onClose(e) { fin(() => reject(new Error(e && (e.code === 4404 || e.code === 4408) ? "The remote isn't connected to the relay. Make sure the companion app is sharing." : "Couldn't reach the remote."))); },
       onError() { fin(() => reject(new Error("Couldn't reach the relay."))); },
@@ -145,6 +145,7 @@ async function addByCode(code) {
     name: String(info.name || "AVA Remote").slice(0, 80),
     displays: normDisplays(info.displays),
     token: (remotes[room] && remotes[room].token) || "",
+    reachable: info.reachable !== false,
   };
   saveRemotes(remotes);
   return remotes[room];
@@ -182,11 +183,31 @@ function remoteRowOnline(rem) {
     catch (e) { const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message; }
     finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
   };
+  const reach = document.createElement("button");
+  reach.className = "btn secondary";
+  const on = rem.reachable !== false;
+  reach.textContent = on ? "Reachable: On" : "Reachable: Off";
+  reach.title = on
+    ? "This remote stays reachable in the background so you can locate and connect to it without anyone sharing. Click to turn off."
+    : "Turn on to keep this remote reachable in the background (locate tone and connect without sharing).";
+  reach.onclick = async () => {
+    reach.disabled = true;
+    const was = reach.textContent;
+    reach.textContent = "Saving…";
+    try {
+      await sendReachableWeb(rem.room, !on);
+      const rs = loadRemotes(); if (rs[rem.room]) { rs[rem.room].reachable = !on; saveRemotes(rs); }
+      renderRemotes();
+    } catch (e) {
+      const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message;
+      reach.textContent = was; reach.disabled = false;
+    }
+  };
   const btn = document.createElement("button");
   btn.className = "btn primary";
   btn.textContent = "Open";
   btn.onclick = () => openRemote(rem.room);
-  li.append(icon, text, tone, btn);
+  li.append(icon, text, tone, reach, btn);
   return li;
 }
 
@@ -201,6 +222,25 @@ function sendToneWeb(room) {
         else if (m.type === "toned" || m.type === "configured") fin(true);
         else if (m.type === "token") { const rs = loadRemotes(); if (rs[room]) { rs[room].token = m.token; saveRemotes(rs); } }
         else if (m.type === "authfail") fin(false, new Error("Not paired yet. Open it once and enter the PIN, then try the tone."));
+      },
+      onClose() { fin(false, new Error("The remote isn't online.")); },
+      onError() { fin(false, new Error("Couldn't reach the relay.")); },
+    });
+    function fin(ok, err) { if (done) return; done = true; clearTimeout(t); c.close(); ok ? resolve() : reject(err); }
+  });
+}
+
+function sendReachableWeb(room, on) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const token = (loadRemotes()[room] || {}).token || "";
+    const t = setTimeout(() => fin(false, new Error("The remote didn't respond.")), 12000);
+    const c = openRelay(room, {
+      onJson(m) {
+        if (m.type === "hello") c.sendJson({ type: "auth", token, display: -1, reachable: !!on });
+        else if (m.type === "configured" || m.type === "toned") fin(true);
+        else if (m.type === "token") { const rs = loadRemotes(); if (rs[room]) { rs[room].token = m.token; saveRemotes(rs); } }
+        else if (m.type === "authfail") fin(false, new Error("Not paired yet. Open it once and enter the PIN, then try again."));
       },
       onClose() { fin(false, new Error("The remote isn't online.")); },
       onError() { fin(false, new Error("Couldn't reach the relay.")); },

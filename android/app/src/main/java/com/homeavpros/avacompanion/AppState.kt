@@ -44,6 +44,15 @@ object AppState {
         p.apply()
     }
 
+    /** Keep a background connection to the relay so the desktop can locate/reach this remote
+     *  even when nobody has started sharing. Default on (these are dealer installs). */
+    fun alwaysReachable(ctx: Context) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("alwaysReachable", true)
+
+    fun setAlwaysReachable(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("alwaysReachable", on).apply()
+    }
+
     fun newPin(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("pin").apply()
     }

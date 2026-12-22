@@ -1,11 +1,11 @@
 {
-  "version": "3.17.0",
+  "version": "3.18.0",
   "minShell": "2.2.0",
-  "notes": "Send a locate tone to an online remote",
+  "notes": "Keep remotes reachable in the background; toggle on/off from the desktop",
   "files": {
-    "server.js": "eea8df9d8f6bccc0e063e1acb370486b9264806831c4f388d297653159ccdd53",
-    "package.json": "a8dbfd0ab07cfed30f9b108722ba561907256d249538407155f37694d7aea3ea",
-    "public/app.js": "41c2ec2bf5a2089e814fa7c23a50a0660239ad4b863baf4959732b19f3a0af4a",
+    "server.js": "fe4d6e06100173ba886879a5bfaed321d93ab31af8145897c1078fd9d331cca9",
+    "package.json": "16bddb36a19a3c0c6bb528b08e6b8da899b6048a6a026d1e9afee7333aa91fb4",
+    "public/app.js": "ffba1f2946655c87cdc0bb3c09f504781b1b658d0c35324e5bf21e32cc8d719c",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "db60327efd12e38223cc70d66c0587e211dd3760463b60e6e9cb3b5d0e831981",
     "public/style.css": "5c1bb12a4f2978f170b6d44e5aef1db01a3a3bb657c6f903613a446b1f410b7b"

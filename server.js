@@ -414,6 +414,7 @@ function startCompanionDiscovery() {
           displays: Array.isArray(m.displays)
             ? m.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
             : [{ id: 0, width: 0, height: 0 }],
+          reachable: m.reachable !== false,
           seen: Date.now(),
         });
       } catch {}
@@ -490,6 +491,38 @@ function sendTone(serial) {
         } else if (msg.type === "toned" || msg.type === "configured") finish(true);
         else if (msg.type === "token") saveToken(id, msg.token).catch(() => {});
         else if (msg.type === "authfail") finish(false, new Error("Not paired with this remote yet. Open it once and enter the PIN, then try the tone."));
+      }
+    });
+  });
+}
+
+function sendReachable(serial, on) {
+  const id = serial.replace(/^companion:/, "");
+  const comp = liveCompanions().find((c) => "companion:" + c.id === serial);
+  if (!comp) return Promise.reject(new Error("That remote isn't online right now."));
+  return new Promise((resolve, reject) => {
+    let buf = Buffer.alloc(0), done = false;
+    const sock = connectCompanion(comp);
+    const finish = (ok, err) => { if (done) return; done = true; clearTimeout(t); try { sock.destroy(); } catch {} ok ? resolve() : reject(err || new Error("The remote didn't respond.")); };
+    const t = setTimeout(() => finish(false, new Error("The remote didn't respond.")), 12000);
+    sock.on("error", (e) => finish(false, e));
+    sock.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 5) {
+        const len = buf.readUInt32BE(1);
+        if (buf.length < 5 + len) break;
+        const type = buf[0];
+        const payload = buf.subarray(5, 5 + len);
+        buf = buf.subarray(5 + len);
+        if (type !== 1) continue;
+        let msg; try { msg = JSON.parse(payload.toString()); } catch { continue; }
+        if (msg.type === "hello") {
+          const body = Buffer.from(JSON.stringify({ type: "auth", token: validToken(id), display: -1, reachable: !!on }));
+          const head = Buffer.alloc(5); head[0] = 1; head.writeUInt32BE(body.length, 1);
+          sock.write(Buffer.concat([head, body]));
+        } else if (msg.type === "configured" || msg.type === "toned") finish(true);
+        else if (msg.type === "token") saveToken(id, msg.token).catch(() => {});
+        else if (msg.type === "authfail") finish(false, new Error("Not paired with this remote yet. Open it once and enter the PIN, then try again."));
       }
     });
   });
@@ -630,6 +663,7 @@ async function probeRelayRemotes() {
         displays: Array.isArray(info.displays) && info.displays.length
           ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
           : r.displays,
+        reachable: info.reachable !== false,
         seen: Date.now(),
       });
     }
@@ -771,7 +805,7 @@ function probeCompanion(address) {
           head.writeUInt32BE(body.length, 1);
           sock.write(Buffer.concat([head, body]));
         } else if (msg.type === "info") {
-          finish({ id: msg.id, name: msg.name, displays: msg.displays });
+          finish({ id: msg.id, name: msg.name, displays: msg.displays, reachable: msg.reachable });
         }
       }
     });
@@ -1153,6 +1187,12 @@ const server = createServer(async (req, res) => {
       try { await sendTone(String(serial || "")); return sendJson(res, 200, { ok: true }); }
       catch (e) { return sendJson(res, 400, { error: e.message }); }
     }
+    if (req.method === "POST" && url.pathname === "/api/relay/reachable") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const { serial, on } = await readBody(req);
+      try { await sendReachable(String(serial || ""), !!on); return sendJson(res, 200, { ok: true, on: !!on }); }
+      catch (e) { return sendJson(res, 400, { error: e.message }); }
+    }
     if (req.method === "POST" && url.pathname === "/api/relay/remove") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       const { id } = await readBody(req);
@@ -1198,7 +1238,7 @@ const server = createServer(async (req, res) => {
         ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
         : [{ id: 0, width: 0, height: 0 }];
       await rememberRemote(id, { name: String(info.name || "AVA Remote").slice(0, 80), room, displays });
-      companions.set(id, { id, name: String(info.name || "AVA Remote").slice(0, 80), relayRoom: room, viaAddress: "relay", displays, seen: Date.now() });
+      companions.set(id, { id, name: String(info.name || "AVA Remote").slice(0, 80), relayRoom: room, viaAddress: "relay", displays, reachable: info.reachable !== false, seen: Date.now() });
       return sendJson(res, 200, { name: info.name || "AVA Remote", paired: true });
     }
     if (url.pathname === "/api/relay") {
@@ -1256,7 +1296,7 @@ const server = createServer(async (req, res) => {
       let devices = await listDevices().catch(() => []);
       if (await autoConnect(devices)) devices = await listDevices().catch(() => []);
       for (const c of liveCompanions()) {
-        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.relayRoom ? "away from home (relay)" : c.viaAddress || c.host, remote: !!c.viaAddress });
+        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.relayRoom ? "away from home (relay)" : c.viaAddress || c.host, remote: !!c.viaAddress, reachable: c.reachable !== false });
       }
       sendJson(res, 200, { devices });
       return;

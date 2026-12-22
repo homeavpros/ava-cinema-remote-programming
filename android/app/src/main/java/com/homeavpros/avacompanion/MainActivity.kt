@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var accessMenuButton: Button
     private lateinit var shareAccessHint: TextView
     private lateinit var keyboardMenuButton: Button
+    private lateinit var reachableMenuButton: Button
     private lateinit var updatesMenuButton: Button
 
     private fun column() = LinearLayout(this).apply {
@@ -207,6 +208,17 @@ class MainActivity : Activity() {
             refresh()
         }
         odds.addView(keyboardMenuButton)
+        // Always reachable for support (keeps a background connection so the dealer can locate/connect)
+        reachableMenuButton = menuButton("Keep reachable for support") {
+            val turningOff = AppState.alwaysReachable(this)
+            AppState.setAlwaysReachable(this, !turningOff)
+            if (turningOff) ReachService.stopNow() else ReachService.ensure(this)
+            refresh()
+        }
+        odds.addView(reachableMenuButton)
+        val cardReach = card()
+        cardReach.addView(label("When on, this remote stays signed in to the relay in the background so your computer can find it and play a locate tone even when no one has started sharing. Viewing the screen still needs someone to tap Start here. Leave on for installed remotes that stay powered.", 13f, muted))
+        odds.addView(cardReach)
         // Screens (helps when the keypad doesn't show on the computer)
         val card5 = card()
         card5.addView(label("Screens", 16f, cText, bold = true))
@@ -402,6 +414,8 @@ class MainActivity : Activity() {
         handler.post(ticker)
         // Check for a new version each time the app is opened (installs it if allowed and not sharing)
         Updater.check(this, autoInstall = true)
+        // Keep the remote reachable in the background when enabled and not already sharing
+        ReachService.ensure(this)
     }
 
     private fun onUpdateButton() {
@@ -429,6 +443,9 @@ class MainActivity : Activity() {
         val hideKb = AppState.hideKeyboardWhenConnected(this)
         keyboardMenuButton.text = "Hide keyboard while connected   ·   " + (if (hideKb) "On" else "Off")
         keyboardMenuButton.setTextColor(if (hideKb) green else muted)
+        val reachable = AppState.alwaysReachable(this)
+        reachableMenuButton.text = "Keep reachable for support   ·   " + (if (reachable) "On" else "Off")
+        reachableMenuButton.setTextColor(if (reachable) green else muted)
 
         val computer = AppState.connectedComputer
         shareStatus.text = when {
@@ -502,6 +519,8 @@ class MainActivity : Activity() {
             refresh()
             return
         }
+        // Free the TCP port before the stream service binds it
+        ReachService.stopNow()
         val intent = Intent(this, StreamService::class.java)
             .putExtra(StreamService.EXTRA_RESULT_CODE, resultCode)
             .putExtra(StreamService.EXTRA_DATA, data)
