@@ -171,11 +171,22 @@ function remoteRowOnline(rem) {
   sub.className = "deviceSub";
   sub.textContent = "Online through the relay";
   text.append(name, sub);
+
+  const dd = document.createElement("div");
+  dd.className = "dropdown";
+  const ddBtn = document.createElement("button");
+  ddBtn.className = "btn secondary ddToggle";
+  ddBtn.textContent = "Dealer Options ▾";
+  const menu = document.createElement("div");
+  menu.className = "ddMenu";
+  menu.hidden = true;
+
   const tone = document.createElement("button");
-  tone.className = "btn secondary";
+  tone.className = "ddItem";
   tone.textContent = "Tone";
   tone.title = "Play a locate beep on this remote";
-  tone.onclick = async () => {
+  tone.onclick = async (e) => {
+    e.stopPropagation();
     tone.disabled = true;
     const was = tone.textContent;
     tone.textContent = "Beeping…";
@@ -183,16 +194,17 @@ function remoteRowOnline(rem) {
     catch (e) { const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message; }
     finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
   };
+
   const reach = document.createElement("button");
-  reach.className = "btn secondary";
+  reach.className = "ddItem";
   const on = rem.reachable !== false;
   reach.textContent = on ? "Reachable: On" : "Reachable: Off";
   reach.title = on
     ? "This remote stays reachable in the background so you can locate and connect to it without anyone sharing. Click to turn off."
     : "Turn on to keep this remote reachable in the background (locate tone and connect without sharing).";
-  reach.onclick = async () => {
+  reach.onclick = async (e) => {
+    e.stopPropagation();
     reach.disabled = true;
-    const was = reach.textContent;
     reach.textContent = "Saving…";
     try {
       await sendReachableWeb(rem.room, !on);
@@ -200,16 +212,31 @@ function remoteRowOnline(rem) {
       renderRemotes();
     } catch (e) {
       const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message;
-      reach.textContent = was; reach.disabled = false;
+      reach.textContent = on ? "Reachable: On" : "Reachable: Off"; reach.disabled = false;
     }
   };
+
+  menu.append(tone, reach);
+  dd.append(ddBtn, menu);
+  ddBtn.onclick = (e) => {
+    e.stopPropagation();
+    const willOpen = menu.hidden;
+    closeAllMenus();
+    menu.hidden = !willOpen;
+  };
+
   const btn = document.createElement("button");
   btn.className = "btn primary";
   btn.textContent = "Open";
   btn.onclick = () => openRemote(rem.room);
-  li.append(icon, text, tone, reach, btn);
+  li.append(icon, text, dd, btn);
   return li;
 }
+
+function closeAllMenus() {
+  document.querySelectorAll(".ddMenu").forEach((m) => { m.hidden = true; });
+}
+document.addEventListener("click", closeAllMenus);
 
 function sendToneWeb(room) {
   return new Promise((resolve, reject) => {

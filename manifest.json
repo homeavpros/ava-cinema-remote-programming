@@ -1,13 +1,13 @@
 {
-  "version": "3.18.0",
+  "version": "3.19.0",
   "minShell": "2.2.0",
-  "notes": "Keep remotes reachable in the background; toggle on/off from the desktop",
+  "notes": "Group Tone and Reachable into a Dealer Options menu per remote",
   "files": {
     "server.js": "fe4d6e06100173ba886879a5bfaed321d93ab31af8145897c1078fd9d331cca9",
-    "package.json": "16bddb36a19a3c0c6bb528b08e6b8da899b6048a6a026d1e9afee7333aa91fb4",
-    "public/app.js": "ffba1f2946655c87cdc0bb3c09f504781b1b658d0c35324e5bf21e32cc8d719c",
+    "package.json": "186c20ee17a0f17e1935c6a1d2925d24b9c263575208b8a676142364457863c7",
+    "public/app.js": "0582948a910c4f07aa15461cdbda93719bd1db534c925f9b735391c3c2583edd",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "db60327efd12e38223cc70d66c0587e211dd3760463b60e6e9cb3b5d0e831981",
-    "public/style.css": "5c1bb12a4f2978f170b6d44e5aef1db01a3a3bb657c6f903613a446b1f410b7b"
+    "public/style.css": "a83a5b15b4c402b509741064872bdf40a73f25c940b4025597aadc36ef42cf0c"
   }
 }

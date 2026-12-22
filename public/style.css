@@ -152,6 +152,22 @@ body.hasUpdate .cornerTools { top: 64px; }
 .deviceName { font-weight: 600; }
 .deviceSub { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deviceSub.warn { color: var(--amber); }
+.dropdown { position: relative; flex: none; }
+.ddToggle { white-space: nowrap; }
+.ddMenu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20;
+  min-width: 180px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.45);
+}
+.ddMenu[hidden] { display: none; }
+.ddItem {
+  appearance: none; text-align: left; width: 100%; cursor: pointer;
+  padding: 9px 11px; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--text); font-size: 13.5px; white-space: nowrap;
+}
+.ddItem:hover { background: var(--surface); border-color: var(--border-strong); }
+.ddItem:disabled { opacity: .5; cursor: default; }
 .empty {
   padding: 22px; text-align: center; color: var(--text-3);
   border: 1px dashed var(--border-strong); border-radius: var(--radius);
