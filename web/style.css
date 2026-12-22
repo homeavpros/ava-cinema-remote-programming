@@ -312,17 +312,7 @@ details.alt summary:hover { color: var(--text); }
 .controlBar button:hover { background: var(--surface-2); color: var(--text); }
 .controlBar button:active { background: var(--accent-soft); color: #c3c9ff; }
 .controlBar .sep { width: 1px; height: 30px; background: var(--border); margin: 0 4px; }
-/* Up/Down scroll pad at the bottom: the area split in half, Up above Down */
-#scrollPad { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 12px 16px; }
-.scrollBtn {
-  height: 46px; display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
-  color: var(--text-2); cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.3);
-  transition: background .12s, color .12s; -webkit-user-select: none; user-select: none; touch-action: none;
-}
-.scrollBtn:hover { background: var(--surface-2); color: var(--text); }
-.scrollBtn:active { background: var(--accent-soft); color: #c3c9ff; }
-.scrollBtn svg { width: 24px; height: 24px; }
+.controlBar button[data-scroll] { touch-action: none; }
 @media (max-width: 520px) {
   .controlBar button { min-width: 44px; }
   .controlBar button span { display: none; }

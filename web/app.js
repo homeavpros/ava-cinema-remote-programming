@@ -948,6 +948,7 @@ document.addEventListener("paste", (e) => {
 });
 
 document.querySelectorAll(".controlBar button").forEach((btn) => {
+  if (btn.hasAttribute("data-scroll")) return; // Up/Down are handled as hold-to-scroll below
   btn.addEventListener("click", () => {
     const v = views[0];
     if (!v) return;
