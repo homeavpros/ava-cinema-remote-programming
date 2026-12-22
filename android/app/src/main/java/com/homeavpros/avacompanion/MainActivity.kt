@@ -2,6 +2,7 @@ package com.homeavpros.avacompanion
 
 import android.Manifest
 import android.app.Activity
+import android.app.Dialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -22,6 +23,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.Window
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -303,16 +305,7 @@ class MainActivity : Activity() {
 
         // ---------- Allow control page ----------
         val acc = subPage("Allow control (once)", "options")
-
-        // Prominent disclosure for the Accessibility service (shown before the user enables it)
-        val disclose = card()
-        disclose.addView(label("How this app uses Accessibility", 16f, amber, bold = true))
-        disclose.addView(label(
-            "AVA Remote Companion uses Android's Accessibility service so an authorized technician can operate this remote during a support session. When you turn it on, the app performs the taps, swipes, scrolls, and button presses that your dealer's computer sends, so your remote can be set up and controlled remotely. It reads on-screen content only to carry out those actions while you're connected.\n\nThis is for remote AV support — it is not an accessibility aid for users with disabilities. You choose whether to enable it, and you can turn it off anytime here in Options or in Android Settings → Accessibility.",
-            13.5f, cText).apply { setPadding(0, dp(8), 0, 0) })
-        acc.addView(disclose)
-
-        acc.addView(label("Follow these steps once so your computer can tap and press buttons on this remote.", 14f, muted).apply { setPadding(0, dp(4), 0, dp(12)) })
+        acc.addView(label("Follow these steps once so your computer can tap and press buttons on this remote.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
 
         acc.addView(stepCard(
             "1 · Open Accessibility and find AVA Remote Companion",
@@ -329,6 +322,8 @@ class MainActivity : Activity() {
         acc.addView(stepCard(
             "5 · Open Accessibility again and turn the AVA Remote Companion switch on. It should work now.",
             "Open Accessibility", { openAccessibilitySettings() }))
+        acc.addView(button("How this app uses Accessibility", primary = false) { showAccessibilityDialog() }
+            .apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(8) })
         pages["access"] = scroll(acc)
 
         // ---------- Different relay page ----------
@@ -407,6 +402,33 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
         }
+    }
+
+    private val accessibilityDisclosure =
+        "AVA Remote Companion uses Android's Accessibility service so an authorized technician can " +
+        "operate this remote during a support session. When you turn it on, the app performs the taps, " +
+        "swipes, scrolls, and button presses that your dealer's computer sends, so your remote can be set " +
+        "up and controlled remotely. It reads on-screen content only to carry out those actions while " +
+        "you're connected.\n\nThis is for remote AV support — it is not an accessibility aid for users " +
+        "with disabilities. You choose whether to enable it, and you can turn it off anytime here in " +
+        "Options or in Android Settings → Accessibility."
+
+    /** Popup explaining the Accessibility service (opened from the Allow control page). */
+    private fun showAccessibilityDialog() {
+        val dlg = Dialog(this)
+        val pad = dp(24)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        content.addView(label("How this app uses Accessibility", 18f, amber, bold = true))
+        content.addView(label(accessibilityDisclosure, 14f, cText).apply { setPadding(0, dp(12), 0, dp(18)) })
+        content.addView(button("Got it") { dlg.dismiss() })
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.setContentView(ScrollView(this).apply { addView(content) })
+        dlg.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(surface); cornerRadius = dp(22).toFloat() })
+        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        dlg.show()
     }
 
     /** Open Accessibility settings, with fallbacks. */
