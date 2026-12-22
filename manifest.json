@@ -1,13 +1,13 @@
 {
-  "version": "3.27.0",
+  "version": "3.28.0",
   "minShell": "2.2.0",
-  "notes": "Up/Down scroll buttons in the live view; fix Add-remote-with-code path",
+  "notes": "Transition: the remote slides in after the first screen melts away",
   "files": {
     "server.js": "2b3967bc906d3a7179bf413cb6619cce5ab51e896e74540c626f245924fefc81",
-    "package.json": "2f2d4a7917410d76f0174ec1053d6b435d1a013d96e5fc0e389b9390d72455e1",
-    "public/app.js": "f693637239c871e8266d50d9143694e135ba2a3c336229e32be2ad0769351266",
+    "package.json": "e2fe9f48fcbc29b45318aff01fd3cc2b51ef2cd255e8486b701ed6799251bf13",
+    "public/app.js": "b8bccfbbf9c0fbbcbd6215510861d21b58f901f6357080d18d40d322f09b6933",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "bf517c72f38a2c92994ea81c79c2a0db7902162ab2f94b51b470df6f9baa14ad",
-    "public/style.css": "e6607f3abe02811418bac72a1169f9fe07dac8b50b8d19e65d4eb84ddbf1376c"
+    "public/style.css": "4893a5955741e8d8f9fc677f66b5d6edd40ae09a5547de1c1c75e980bce08e6f"
   }
 }

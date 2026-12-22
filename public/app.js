@@ -4,32 +4,63 @@ const $ = (id) => document.getElementById(id);
 const setupEl = $("setup");
 const mirrorEl = $("mirror");
 
-// Smooth zoom-and-crossfade between the Devices page and the live screen
+// Transition between the Devices page and the live screen.
+// Forward (into the remote): the first screen melts away, then the remote slides in.
+// Back (to the list): a quick crossfade.
 let switchTimer = null;
+let switchTimer2 = null;
 function switchView(outEl, inEl, dir, onDone) {
   if (switchTimer) { clearTimeout(switchTimer); switchTimer = null; }
+  if (switchTimer2) { clearTimeout(switchTimer2); switchTimer2 = null; }
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     outEl.hidden = true; inEl.hidden = false;
+    outEl.classList.remove("vTrans", "vAbs", "vMelt", "vLeaveBack");
+    inEl.classList.remove("vTrans", "vSlideIn", "vEnterBack");
     if (onDone) onDone();
     return;
   }
-  const enterFrom = dir === "forward" ? "vEnterFwd" : "vEnterBack";
-  const leaveTo = dir === "forward" ? "vLeaveFwd" : "vLeaveBack";
+
+  if (dir === "forward") {
+    // Keep the remote in the DOM (not hidden) but invisible until it slides in, so callers that
+    // check inEl.hidden to detect a disconnect mid-transition still work.
+    inEl.hidden = false;
+    inEl.classList.add("vSlideIn");           // pre-slide state, no transition yet
+    outEl.classList.add("vTrans", "vAbs");     // first screen on top, about to melt
+    void outEl.offsetWidth;
+    requestAnimationFrame(() => outEl.classList.add("vMelt"));
+    switchTimer = setTimeout(() => {
+      switchTimer = null;
+      // Melt done — remove the first screen, then slide the remote in.
+      outEl.hidden = true;
+      outEl.classList.remove("vTrans", "vAbs", "vMelt");
+      inEl.classList.add("vTrans");
+      void inEl.offsetWidth;
+      requestAnimationFrame(() => inEl.classList.remove("vSlideIn"));
+      switchTimer2 = setTimeout(() => {
+        switchTimer2 = null;
+        inEl.classList.remove("vTrans");
+        if (onDone) onDone();
+      }, 400);
+    }, 340);
+    return;
+  }
+
+  // Back: crossfade
   inEl.hidden = false;
-  inEl.classList.add("vTrans", enterFrom);
+  inEl.classList.add("vTrans", "vEnterBack");
   outEl.classList.add("vTrans", "vAbs");
-  void inEl.offsetWidth; // start from the pre-animation state
+  void inEl.offsetWidth;
   requestAnimationFrame(() => {
-    inEl.classList.remove(enterFrom);
-    outEl.classList.add(leaveTo);
+    inEl.classList.remove("vEnterBack");
+    outEl.classList.add("vLeaveBack");
   });
   switchTimer = setTimeout(() => {
     switchTimer = null;
     outEl.hidden = true;
-    outEl.classList.remove("vTrans", "vAbs", leaveTo);
+    outEl.classList.remove("vTrans", "vAbs", "vLeaveBack");
     inEl.classList.remove("vTrans");
     if (onDone) onDone();
-  }, 460);
+  }, 440);
 }
 
 // ---------- setup screen ----------

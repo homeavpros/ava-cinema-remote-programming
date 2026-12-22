@@ -365,14 +365,14 @@ details.alt summary:hover { color: var(--text); }
 .addressList li .removeRemote { flex: none; }
 
 /* ---- Devices <-> live screen transition ---- */
-.vTrans { transition: opacity .42s cubic-bezier(.22,.61,.36,1), transform .42s cubic-bezier(.22,.61,.36,1), filter .42s ease; will-change: opacity, transform, filter; }
+.vTrans { transition: opacity .4s cubic-bezier(.22,.61,.36,1), transform .4s cubic-bezier(.22,.61,.36,1), filter .4s ease; will-change: opacity, transform, filter; }
 .vAbs { position: fixed; inset: 0; z-index: 3; }
-/* entering states (removed on the next frame to animate to normal) */
-.vEnterFwd { opacity: 0; transform: scale(1.12) translateY(12px); filter: blur(12px); }   /* zoom in toward the device */
-.vEnterBack { opacity: 0; transform: scale(0.88) translateY(-12px); filter: blur(12px); } /* pull back out to the list */
-/* leaving states */
-.vLeaveFwd { opacity: 0; transform: scale(0.88) translateY(-10px); filter: blur(10px); }
-.vLeaveBack { opacity: 0; transform: scale(1.12) translateY(10px); filter: blur(10px); }
+/* Forward: the first screen melts away (blur + fade + swell), then the remote slides up into place */
+.vMelt { opacity: 0; transform: scale(1.08); filter: blur(16px); }
+.vSlideIn { opacity: 0; transform: translateY(44px); }
+/* Back: crossfade out to the list */
+.vEnterBack { opacity: 0; transform: scale(0.92) translateY(-10px); filter: blur(10px); }
+.vLeaveBack { opacity: 0; transform: scale(1.1) translateY(10px); filter: blur(10px); }
 @media (prefers-reduced-motion: reduce) {
   .vTrans { transition: none; }
 }
