@@ -1012,7 +1012,11 @@ class CompanionSession {
 
   auth(pin = "") {
     const relay = this.companion.relayRoom ? "" : relayUrl(); // hand over the relay address at home
-    this.sendToRemote({ type: "auth", token: validToken(this.companion.id), pin, display: this.displayId, ...(relay ? { relay } : {}) });
+    // Push THIS desktop's dealer info on connect (only on the main display, to avoid resending the
+    // logo for every screen). Dealer info comes from this desktop, never shared via the relay.
+    const d = loadDealer();
+    const dealer = (this.displayId === 0 && dealerHasInfo(d)) ? { dealer: d } : {};
+    this.sendToRemote({ type: "auth", token: validToken(this.companion.id), pin, display: this.displayId, ...(relay ? { relay } : {}), ...dealer });
   }
 
   async start() {

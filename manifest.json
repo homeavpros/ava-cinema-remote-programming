@@ -1,10 +1,10 @@
 {
-  "version": "3.33.0",
+  "version": "3.34.0",
   "minShell": "2.2.0",
-  "notes": "Dealer Info: upload a logo, shown left of the details on the remote",
+  "notes": "Push dealer info to a remote whenever the desktop connects to it",
   "files": {
-    "server.js": "998f5ff0516aac7561c0c0a9dab923ac466a9b42652975d87dafe43ad0eb99f2",
-    "package.json": "0922d41c37b6da375a5cb4467aaa5aa9026b0e79848234a283aa26369494f10a",
+    "server.js": "eb6d23879ff6638287781acb1c0e93aaa60ae26146fd05b238bc6247fe52c037",
+    "package.json": "b06f9767f9ef24abebf9f4a08f6f19bb3e3818e01f4c0ac4bb0dc643185e1918",
     "public/app.js": "bc4b36310fbab9e719909afa4bb3baba1f936ec1b0bfdd8c199e3db18b3e0362",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "2a7829e3e97e44eb1298383fae4d2d9090e8343ffb68a845bc7376c3a78746fe",
