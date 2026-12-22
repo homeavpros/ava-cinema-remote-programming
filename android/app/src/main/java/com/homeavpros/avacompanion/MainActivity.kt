@@ -40,7 +40,6 @@ class MainActivity : Activity() {
     private lateinit var pinText: TextView
     private lateinit var errorText: TextView
     private lateinit var updateStatus: TextView
-    private lateinit var screensText: TextView
     private lateinit var relayInput: EditText
     private lateinit var relayStatus: TextView
     private lateinit var addCodeText: TextView
@@ -275,13 +274,6 @@ class MainActivity : Activity() {
         val cardBatt = card()
         cardBatt.addView(label("When on, this remote beeps every 5 minutes once the battery is at or below 10% and it isn't charging, so it gets plugged in before it dies. A popup lets you mute it for 4 hours; plugging in stops it.", 13f, muted))
         odds.addView(cardBatt)
-        // Screens (helps when the keypad doesn't show on the computer)
-        val card5 = card()
-        card5.addView(label("Screens", 16f, cText, bold = true))
-        screensText = label("", 13f, muted).apply { setPadding(0, dp(4), 0, 0); setTextIsSelectable(true) }
-        card5.addView(screensText)
-        odds.addView(card5)
-
         // Save your Installer — a QR the customer scans to save the dealer as a contact
         val cardQr = card()
         cardQr.addView(label("Save your Installer", 16f, cText, bold = true))
@@ -587,7 +579,6 @@ class MainActivity : Activity() {
             }
         }
         relayStatus.setTextColor(if (relayOnline) green else muted)
-        screensText.text = try { Screens.describe(this) } catch (e: Exception) { "Couldn't list screens: ${e.message}" }
 
         val current = "Version ${Updater.installedName(this)}"
         updateStatus.text = when (Updater.state) {
