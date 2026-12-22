@@ -303,7 +303,16 @@ class MainActivity : Activity() {
 
         // ---------- Allow control page ----------
         val acc = subPage("Allow control (once)", "options")
-        acc.addView(label("Follow these steps once so your computer can tap and press buttons on this remote.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+
+        // Prominent disclosure for the Accessibility service (shown before the user enables it)
+        val disclose = card()
+        disclose.addView(label("How this app uses Accessibility", 16f, amber, bold = true))
+        disclose.addView(label(
+            "AVA Remote Companion uses Android's Accessibility service so an authorized technician can operate this remote during a support session. When you turn it on, the app performs the taps, swipes, scrolls, and button presses that your dealer's computer sends, so your remote can be set up and controlled remotely. It reads on-screen content only to carry out those actions while you're connected.\n\nThis is for remote AV support — it is not an accessibility aid for users with disabilities. You choose whether to enable it, and you can turn it off anytime here in Options or in Android Settings → Accessibility.",
+            13.5f, cText).apply { setPadding(0, dp(8), 0, 0) })
+        acc.addView(disclose)
+
+        acc.addView(label("Follow these steps once so your computer can tap and press buttons on this remote.", 14f, muted).apply { setPadding(0, dp(4), 0, dp(12)) })
 
         acc.addView(stepCard(
             "1 · Open Accessibility and find AVA Remote Companion",
