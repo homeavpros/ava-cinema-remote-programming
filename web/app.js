@@ -126,6 +126,25 @@ function probeAlive(room, timeoutMs = 7000) {
   });
 }
 
+// Ask the remote what it's doing: live + whether the app is open / sharing / reachable.
+function probeStatus(room, timeoutMs = 7000) {
+  return new Promise((resolve) => {
+    let done = false;
+    const t = setTimeout(() => fin({ live: false }), timeoutMs);
+    const c = openRelay(room, {
+      onJson(m) {
+        if (m.type === "hello") c.sendJson({ type: "info" });
+        else if (m.type === "info") fin({ live: true, sharing: m.sharing === true, appOpen: m.appOpen === true, reachable: m.reachable !== false });
+      },
+      onClose() { fin({ live: false }); },
+      onError() { fin({ live: false }); },
+    });
+    function fin(v) { if (done) return; done = true; clearTimeout(t); c.close(); resolve(v); }
+  });
+}
+function isOnline(s) { return !!s && s.live && (s.sharing || s.appOpen); }
+function isReachableOnly(s) { return !!s && s.live && !isOnline(s) && s.reachable; }
+
 async function addByCode(code) {
   const c = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (!/^[A-HJ-NP-Z2-9]{8}$/.test(c)) throw new Error("Enter the 8-character code shown on the remote, like K7QM-2XPA.");
@@ -153,15 +172,17 @@ async function addByCode(code) {
 
 // ---------- Devices page ----------
 
-const aliveState = {};   // room -> boolean
+const statusState = {};   // room -> { live, sharing, appOpen, reachable }
 let probing = false;
 
-function remoteRowOnline(rem) {
+function remoteRowOnline(rem, status) {
+  const s = status || {};
   const li = document.createElement("li");
   li.className = "device";
   const icon = document.createElement("div");
   icon.className = "deviceIcon";
-  icon.innerHTML = '<svg><use href="#i-remote"/></svg><span class="dot green"></span>';
+  // Green only once sharing has started; amber when the app is just open (idle).
+  icon.innerHTML = `<svg><use href="#i-remote"/></svg><span class="dot ${s.sharing ? "green" : "amber"}"></span>`;
   const text = document.createElement("div");
   text.className = "deviceText";
   const name = document.createElement("div");
@@ -169,9 +190,21 @@ function remoteRowOnline(rem) {
   name.textContent = rem.name;
   const sub = document.createElement("div");
   sub.className = "deviceSub";
-  sub.textContent = "Online through the relay";
+  sub.textContent = s.sharing ? "Online through the relay" : "App open · not sharing";
   text.append(name, sub);
 
+  const dd = dealerOptionsWeb(rem.room, rem.reachable);
+
+  const btn = document.createElement("button");
+  btn.className = "btn primary";
+  btn.textContent = "Open";
+  btn.onclick = () => openRemote(rem.room);
+  li.append(icon, text, dd, btn);
+  return li;
+}
+
+// A "Dealer Options" dropdown (Tone + Reachable toggle) for a companion remote (browser).
+function dealerOptionsWeb(room, reachableOn) {
   const dd = document.createElement("div");
   dd.className = "dropdown";
   const ddBtn = document.createElement("button");
@@ -190,14 +223,14 @@ function remoteRowOnline(rem) {
     tone.disabled = true;
     const was = tone.textContent;
     tone.textContent = "Beeping…";
-    try { await sendToneWeb(rem.room); }
+    try { await sendToneWeb(room); }
     catch (e) { const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message; }
     finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
   };
 
   const reach = document.createElement("button");
   reach.className = "ddItem";
-  const on = rem.reachable !== false;
+  const on = reachableOn !== false;
   reach.textContent = on ? "Reachable: On" : "Reachable: Off";
   reach.title = on
     ? "This remote stays reachable in the background so you can locate and connect to it without anyone sharing. Click to turn off."
@@ -207,8 +240,8 @@ function remoteRowOnline(rem) {
     reach.disabled = true;
     reach.textContent = "Saving…";
     try {
-      await sendReachableWeb(rem.room, !on);
-      const rs = loadRemotes(); if (rs[rem.room]) { rs[rem.room].reachable = !on; saveRemotes(rs); }
+      await sendReachableWeb(room, !on);
+      const rs = loadRemotes(); if (rs[room]) { rs[room].reachable = !on; saveRemotes(rs); }
       renderRemotes();
     } catch (e) {
       const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message;
@@ -224,13 +257,7 @@ function remoteRowOnline(rem) {
     closeAllMenus();
     menu.hidden = !willOpen;
   };
-
-  const btn = document.createElement("button");
-  btn.className = "btn primary";
-  btn.textContent = "Open";
-  btn.onclick = () => openRemote(rem.room);
-  li.append(icon, text, dd, btn);
-  return li;
+  return dd;
 }
 
 function closeAllMenus() {
@@ -283,8 +310,9 @@ function renderRemotes() {
   online.innerHTML = "";
   offline.innerHTML = "";
 
-  const onlineRemotes = remotes.filter((r) => aliveState[r.room]);
-  const offlineRemotes = remotes.filter((r) => !aliveState[r.room]);
+  const onlineRemotes = remotes.filter((r) => isOnline(statusState[r.room]));
+  // Everything not "online" goes to Dealer Installed: reachable-in-background (toneable) first, then offline.
+  const restRemotes = remotes.filter((r) => !isOnline(statusState[r.room]));
 
   if (!remotes.length) {
     const li = document.createElement("li");
@@ -294,23 +322,33 @@ function renderRemotes() {
   } else if (!onlineRemotes.length) {
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = "No remotes online right now. Make sure the companion app is sharing on the remote.";
+    li.textContent = "No remotes online right now. Open the companion app on the remote (and tap Start to view its screen).";
     online.append(li);
   } else {
-    for (const r of onlineRemotes) online.append(remoteRowOnline(r));
+    for (const r of onlineRemotes) online.append(remoteRowOnline(r, statusState[r.room]));
   }
 
-  for (const r of offlineRemotes) {
+  for (const r of restRemotes) {
+    const reachable = isReachableOnly(statusState[r.room]);
     const li = document.createElement("li");
-    li.innerHTML = '<span class="dot red"></span><span class="addr"></span><button class="btn secondary small removeRemote">Remove</button>';
-    li.querySelector(".addr").textContent = r.name;
-    li.querySelector(".removeRemote").onclick = () => removeRemote(r.room, r.name);
+    const dot = document.createElement("span");
+    dot.className = "dot " + (reachable ? "amber" : "red");
+    const addr = document.createElement("span");
+    addr.className = "addr";
+    addr.textContent = reachable ? `${r.name} · reachable` : r.name;
+    li.append(dot, addr);
+    if (reachable) li.append(dealerOptionsWeb(r.room, r.reachable));
+    const rm = document.createElement("button");
+    rm.className = "btn secondary small removeRemote";
+    rm.textContent = "Remove";
+    rm.onclick = () => removeRemote(r.room, r.name);
+    li.append(rm);
     offline.append(li);
   }
-  offline.hidden = !offlineRemotes.length;
+  offline.hidden = !restRemotes.length;
   const msgEl = $("relayMsg");
   msgEl.className = "msg";
-  msgEl.textContent = !remotes.length ? "" : !offlineRemotes.length ? "All your remotes are online." : "";
+  msgEl.textContent = !remotes.length ? "" : !restRemotes.length ? "All your remotes are online." : "";
 }
 
 function removeRemote(room, name) {
@@ -318,7 +356,7 @@ function removeRemote(room, name) {
   const remotes = loadRemotes();
   delete remotes[room];
   saveRemotes(remotes);
-  delete aliveState[room];
+  delete statusState[room];
   renderRemotes();
 }
 
@@ -329,7 +367,7 @@ async function refreshRemotes(manual = false) {
   probing = true;
   try {
     const rooms = Object.keys(loadRemotes());
-    await Promise.all(rooms.map(async (room) => { aliveState[room] = await probeAlive(room); }));
+    await Promise.all(rooms.map(async (room) => { statusState[room] = await probeStatus(room); }));
     renderRemotes();
   } finally {
     probing = false;
@@ -348,7 +386,7 @@ $("addCodeForm").onsubmit = async (e) => {
   try {
     const rem = await addByCode($("addCodeInput").value);
     $("addCodeInput").value = "";
-    aliveState[rem.room] = true;
+    statusState[rem.room] = { live: true, sharing: false, appOpen: true, reachable: rem.reachable !== false };
     msg.className = "msg ok";
     msg.textContent = `Added ${rem.name}. It's under Online Remotes — click Open and enter its PIN.`;
     renderRemotes();
@@ -396,7 +434,7 @@ $("relayForm").onsubmit = (e) => {
     msg.className = "menuMsg ok";
     msg.textContent = "Saved. Remotes need the same relay address.";
   }
-  for (const k in aliveState) delete aliveState[k];
+  for (const k in statusState) delete statusState[k];
   refreshRemotes();
 };
 $("relayDefaultBtn").onclick = () => {

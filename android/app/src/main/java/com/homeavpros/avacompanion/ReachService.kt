@@ -135,7 +135,9 @@ class ReachService : Service() {
                         send(out, JSONObject().put("type", "info").put("id", id).put("name", deviceName())
                             .put("displays", org.json.JSONArray().put(JSONObject().put("id", 0)))
                             .put("room", RelayClient.room(this))
-                            .put("reachable", AppState.alwaysReachable(this)))
+                            .put("reachable", AppState.alwaysReachable(this))
+                            .put("sharing", AppState.sharing)
+                            .put("appOpen", AppState.appOpen))
                     }
                     "auth" -> {
                         val token = msg.optString("token")

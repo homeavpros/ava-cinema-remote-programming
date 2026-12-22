@@ -60,7 +60,8 @@ function deviceRow(d) {
   const ready = d.state === "device";
   const icon = document.createElement("div");
   icon.className = "deviceIcon";
-  icon.innerHTML = ICON("remote") + `<span class="dot ${ready ? "green" : "amber"}"></span>`;
+  const dotClass = d.kind === "companion" ? (d.sharing ? "green" : "amber") : (ready ? "green" : "amber");
+  icon.innerHTML = ICON("remote") + `<span class="dot ${dotClass}"></span>`;
   const text = document.createElement("div");
   text.className = "deviceText";
   const name = document.createElement("div");
@@ -85,61 +86,7 @@ function deviceRow(d) {
   text.append(name, sub);
   li.append(icon, text);
   if (ready) {
-    if (d.kind === "companion") {
-      const dd = document.createElement("div");
-      dd.className = "dropdown";
-      const ddBtn = document.createElement("button");
-      ddBtn.className = "btn secondary ddToggle";
-      ddBtn.textContent = "Dealer Options ▾";
-      const menu = document.createElement("div");
-      menu.className = "ddMenu";
-      menu.hidden = true;
-
-      const tone = document.createElement("button");
-      tone.className = "ddItem";
-      tone.textContent = "Tone";
-      tone.title = "Play a locate beep on this remote";
-      tone.onclick = async (e) => {
-        e.stopPropagation();
-        tone.disabled = true;
-        const was = tone.textContent;
-        tone.textContent = "Beeping…";
-        try { await api("/api/relay/tone", { serial: d.serial }); }
-        catch (e) { setMsg(e.message, "error"); }
-        finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
-      };
-
-      const reach = document.createElement("button");
-      reach.className = "ddItem";
-      const on = d.reachable !== false;
-      reach.textContent = on ? "Reachable: On" : "Reachable: Off";
-      reach.title = on
-        ? "This remote stays reachable in the background so you can locate and connect to it without anyone sharing. Click to turn off."
-        : "Turn on to keep this remote reachable in the background (locate tone and connect without sharing).";
-      reach.onclick = async (e) => {
-        e.stopPropagation();
-        reach.disabled = true;
-        reach.textContent = "Saving…";
-        try {
-          await api("/api/relay/reachable", { serial: d.serial, on: !on });
-          setTimeout(() => refreshDevices(), 600);
-        } catch (e) {
-          setMsg(e.message, "error");
-          reach.textContent = on ? "Reachable: On" : "Reachable: Off";
-          reach.disabled = false;
-        }
-      };
-
-      menu.append(tone, reach);
-      dd.append(ddBtn, menu);
-      ddBtn.onclick = (e) => {
-        e.stopPropagation();
-        const willOpen = menu.hidden;
-        closeAllMenus();
-        menu.hidden = !willOpen;
-      };
-      li.append(dd);
-    }
+    if (d.kind === "companion") li.append(dealerOptions(d.serial, d.reachable));
     const btn = document.createElement("button");
     btn.className = "btn primary";
     btn.textContent = "Open";
@@ -147,6 +94,63 @@ function deviceRow(d) {
     li.append(btn);
   }
   return li;
+}
+
+// A "Dealer Options" dropdown (Tone + Reachable toggle) for a companion remote.
+function dealerOptions(serial, reachableOn) {
+  const dd = document.createElement("div");
+  dd.className = "dropdown";
+  const ddBtn = document.createElement("button");
+  ddBtn.className = "btn secondary ddToggle";
+  ddBtn.textContent = "Dealer Options ▾";
+  const menu = document.createElement("div");
+  menu.className = "ddMenu";
+  menu.hidden = true;
+
+  const tone = document.createElement("button");
+  tone.className = "ddItem";
+  tone.textContent = "Tone";
+  tone.title = "Play a locate beep on this remote";
+  tone.onclick = async (e) => {
+    e.stopPropagation();
+    tone.disabled = true;
+    const was = tone.textContent;
+    tone.textContent = "Beeping…";
+    try { await api("/api/relay/tone", { serial }); }
+    catch (e) { setMsg(e.message, "error"); }
+    finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
+  };
+
+  const reach = document.createElement("button");
+  reach.className = "ddItem";
+  const on = reachableOn !== false;
+  reach.textContent = on ? "Reachable: On" : "Reachable: Off";
+  reach.title = on
+    ? "This remote stays reachable in the background so you can locate and connect to it without anyone sharing. Click to turn off."
+    : "Turn on to keep this remote reachable in the background (locate tone and connect without sharing).";
+  reach.onclick = async (e) => {
+    e.stopPropagation();
+    reach.disabled = true;
+    reach.textContent = "Saving…";
+    try {
+      await api("/api/relay/reachable", { serial, on: !on });
+      setTimeout(() => { refreshDevices(); refreshRelay(); }, 600);
+    } catch (e) {
+      setMsg(e.message, "error");
+      reach.textContent = on ? "Reachable: On" : "Reachable: Off";
+      reach.disabled = false;
+    }
+  };
+
+  menu.append(tone, reach);
+  dd.append(ddBtn, menu);
+  ddBtn.onclick = (e) => {
+    e.stopPropagation();
+    const willOpen = menu.hidden;
+    closeAllMenus();
+    menu.hidden = !willOpen;
+  };
+  return dd;
 }
 
 function closeAllMenus() {
@@ -217,21 +221,31 @@ function renderRelay(r) {
     dot.className = "dot red";
     text.append(dot, document.createTextNode("  " + problem));
   }
-  // Online remotes are listed under Online Remotes; this list has the rest (red dot, name only)
+  // Online remotes (app open or sharing) are listed under Online Remotes. This list has the rest:
+  // reachable-in-the-background remotes (amber dot, still toneable) and fully offline ones (red dot).
   const remotes = r.remotes || [];
-  const offline = remotes.filter((x) => !x.online);
-  for (const rem of offline) {
+  const notOnline = remotes.filter((x) => !x.online);
+  for (const rem of notOnline) {
     const li = document.createElement("li");
-    li.innerHTML = '<span class="dot red"></span><span class="addr"></span><button class="btn secondary small removeRemote">Remove</button>';
-    li.querySelector(".addr").textContent = rem.name;
-    li.querySelector(".removeRemote").onclick = () => removeRemote(rem.id, rem.name);
+    const dot = document.createElement("span");
+    dot.className = "dot " + (rem.reachable ? "amber" : "red");
+    const addr = document.createElement("span");
+    addr.className = "addr";
+    addr.textContent = rem.reachable ? `${rem.name} · reachable` : rem.name;
+    li.append(dot, addr);
+    if (rem.reachable) li.append(dealerOptions(rem.serial, true));
+    const rm = document.createElement("button");
+    rm.className = "btn secondary small removeRemote";
+    rm.textContent = "Remove";
+    rm.onclick = () => removeRemote(rem.id, rem.name);
+    li.append(rm);
     list.append(li);
   }
-  list.hidden = !offline.length;
+  list.hidden = !notOnline.length;
   const msgEl = $("relayMsg");
   msgEl.className = "msg";
   msgEl.textContent = !remotes.length ? "No remotes added yet."
-    : !offline.length ? "All your remotes are online." : "";
+    : !notOnline.length ? "All your remotes are online." : "";
 }
 
 async function removeRemote(id, name) {

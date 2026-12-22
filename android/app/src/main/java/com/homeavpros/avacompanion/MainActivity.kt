@@ -411,6 +411,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        AppState.appOpen = true
         handler.post(ticker)
         // Check for a new version each time the app is opened (installs it if allowed and not sharing)
         Updater.check(this, autoInstall = true)
@@ -433,7 +434,7 @@ class MainActivity : Activity() {
         }
         refresh()
     }
-    override fun onPause() { super.onPause(); handler.removeCallbacks(ticker) }
+    override fun onPause() { super.onPause(); AppState.appOpen = false; handler.removeCallbacks(ticker) }
 
     private fun refresh() {
         val accessOn = isAccessibilityOn()

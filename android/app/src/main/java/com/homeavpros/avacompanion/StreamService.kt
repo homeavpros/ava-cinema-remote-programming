@@ -285,7 +285,9 @@ class StreamService : Service() {
                     sendJson(out, JSONObject().put("type", "info").put("id", id).put("name", deviceName())
                         .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
                         .put("room", RelayClient.room(this))
-                        .put("reachable", AppState.alwaysReachable(this)))
+                        .put("reachable", AppState.alwaysReachable(this))
+                        .put("sharing", AppState.sharing)
+                        .put("appOpen", AppState.appOpen))
                     continue
                 }
                 if (!authed) {
@@ -583,6 +585,8 @@ class StreamService : Service() {
                     .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
                     .put("room", RelayClient.room(this))
                     .put("reachable", AppState.alwaysReachable(this))
+                    .put("sharing", AppState.sharing)
+                    .put("appOpen", AppState.appOpen)
                     .toString().toByteArray()
                 for (addr in broadcastAddresses()) {
                     try { socket.send(DatagramPacket(msg, msg.size, addr, AppState.BEACON_PORT)) } catch (_: Exception) {}

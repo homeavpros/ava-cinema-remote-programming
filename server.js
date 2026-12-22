@@ -415,6 +415,8 @@ function startCompanionDiscovery() {
             ? m.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
             : [{ id: 0, width: 0, height: 0 }],
           reachable: m.reachable !== false,
+          sharing: m.sharing !== false,   // a LAN beacon only comes from a sharing remote
+          appOpen: m.appOpen === true,
           seen: Date.now(),
         });
       } catch {}
@@ -664,6 +666,8 @@ async function probeRelayRemotes() {
           ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
           : r.displays,
         reachable: info.reachable !== false,
+        sharing: info.sharing === true,
+        appOpen: info.appOpen === true,
         seen: Date.now(),
       });
     }
@@ -805,7 +809,7 @@ function probeCompanion(address) {
           head.writeUInt32BE(body.length, 1);
           sock.write(Buffer.concat([head, body]));
         } else if (msg.type === "info") {
-          finish({ id: msg.id, name: msg.name, displays: msg.displays, reachable: msg.reachable });
+          finish({ id: msg.id, name: msg.name, displays: msg.displays, reachable: msg.reachable, sharing: msg.sharing, appOpen: msg.appOpen });
         }
       }
     });
@@ -827,6 +831,9 @@ function liveCompanions() {
   const now = Date.now();
   return [...companions.values()].filter((c) => now - c.seen < (c.relayRoom ? 20000 : c.viaAddress ? 15000 : 8000));
 }
+// "Online" = the companion app is open on the remote or it's actively sharing.
+// A remote that's only reachable in the background (app closed, not sharing) is NOT online.
+function companionOnline(c) { return !!c && (c.sharing === true || c.appOpen === true); }
 
 // Tokens the companion gave us after the PIN was entered once
 function tokenFile() {
@@ -1238,7 +1245,7 @@ const server = createServer(async (req, res) => {
         ? info.displays.slice(0, 8).map((d) => ({ id: Number(d.id) || 0, width: Number(d.width) || 0, height: Number(d.height) || 0 }))
         : [{ id: 0, width: 0, height: 0 }];
       await rememberRemote(id, { name: String(info.name || "AVA Remote").slice(0, 80), room, displays });
-      companions.set(id, { id, name: String(info.name || "AVA Remote").slice(0, 80), relayRoom: room, viaAddress: "relay", displays, reachable: info.reachable !== false, seen: Date.now() });
+      companions.set(id, { id, name: String(info.name || "AVA Remote").slice(0, 80), relayRoom: room, viaAddress: "relay", displays, reachable: info.reachable !== false, sharing: info.sharing === true, appOpen: info.appOpen === true, seen: Date.now() });
       return sendJson(res, 200, { name: info.name || "AVA Remote", paired: true });
     }
     if (url.pathname === "/api/relay") {
@@ -1263,13 +1270,18 @@ const server = createServer(async (req, res) => {
       const remotes = Object.entries(knownRemotes()).map(([id, r]) => {
         const c = companions.get(id);
         const live = !!(c && Date.now() - c.seen < 20000);
+        const online = live && companionOnline(c);
+        const reachable = live && !online && c.reachable !== false; // app closed, but reachable in the background
         const why = relayErrors.get(id);
         return {
           id,
+          serial: "companion:" + id,
           name: r.name,
-          online: live,
-          where: live ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi") : "Not online",
-          reason: live ? "" : why
+          online,
+          reachable,
+          where: online ? (c.relayRoom ? "Online through the relay" : "On this Wi-Fi")
+            : reachable ? "Reachable in the background" : "Not online",
+          reason: online ? "" : reachable ? "" : why
             ? (/isn't connected to the relay\. Make sure/.test(why) ? "The remote isn't connected to the relay"
               : /^(couldn't|didn't|answered|took)/.test(why) ? `The remote ${why}` : why)
             : "Checking…",
@@ -1296,7 +1308,8 @@ const server = createServer(async (req, res) => {
       let devices = await listDevices().catch(() => []);
       if (await autoConnect(devices)) devices = await listDevices().catch(() => []);
       for (const c of liveCompanions()) {
-        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.relayRoom ? "away from home (relay)" : c.viaAddress || c.host, remote: !!c.viaAddress, reachable: c.reachable !== false });
+        if (!companionOnline(c)) continue;   // reachable-but-closed remotes live under "Dealer Installed Remotes"
+        devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.relayRoom ? "away from home (relay)" : c.viaAddress || c.host, remote: !!c.viaAddress, reachable: c.reachable !== false, sharing: c.sharing === true, appOpen: c.appOpen === true });
       }
       sendJson(res, 200, { devices });
       return;

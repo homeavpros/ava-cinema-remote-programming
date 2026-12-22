@@ -9,6 +9,7 @@ object AppState {
     const val BEACON_PORT = 47800   // we announce ourselves here (UDP broadcast)
 
     @Volatile var sharing = false
+    @Volatile var appOpen = false   // the companion UI is in the foreground
     @Volatile var connectedComputer: String? = null
     @Volatile var lastError: String? = null
 
