@@ -136,9 +136,9 @@ body.hasUpdate .cornerTools { top: 64px; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 
-.deviceList { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.deviceList { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .device {
-  display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 16px;
+  display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 16px; min-width: 0;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   transition: border-color .15s;
 }
@@ -149,9 +149,13 @@ body.hasUpdate .cornerTools { top: 64px; }
 }
 .deviceIcon .dot { position: absolute; right: -2px; bottom: -2px; border: 2px solid var(--surface); }
 .deviceText { flex: 1; min-width: 0; }
-.deviceName { font-weight: 600; }
+.deviceName { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deviceSub { color: var(--text-3); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .deviceSub.warn { color: var(--amber); }
+.subTrack { display: inline-flex; gap: 34px; white-space: nowrap; will-change: transform; }
+.deviceSub.scroll .subTrack { animation: subscroll 11s linear infinite; }
+.device:hover .deviceSub.scroll .subTrack { animation-play-state: paused; }
+@keyframes subscroll { 0% { transform: translateX(0); } 100% { transform: translateX(calc(-50% - 17px)); } }
 .dropdown { position: relative; flex: none; }
 .ddToggle { white-space: nowrap; }
 .ddMenu {

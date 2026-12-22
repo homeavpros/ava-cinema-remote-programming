@@ -69,9 +69,15 @@ function deviceRow(d) {
   const sub = document.createElement("div");
   sub.className = "deviceSub";
   if (ready) {
-    sub.textContent = d.kind === "companion"
-      ? `Companion app · ${d.address}`
-      : d.serial;
+    const txt = d.kind === "companion" ? `Companion app · ${d.address}` : d.serial;
+    const track = document.createElement("span");
+    track.className = "subTrack";
+    const t1 = document.createElement("span");
+    t1.className = "subTxt";
+    t1.textContent = txt;
+    track.append(t1);
+    sub.append(track);
+    sub.dataset.text = txt;
   } else {
     sub.classList.add("warn");
     sub.textContent = d.state === "unauthorized" ? "Tap “Allow” on the remote to continue" : `Status: ${d.state}`;
@@ -148,6 +154,22 @@ function closeAllMenus() {
 }
 document.addEventListener("click", closeAllMenus);
 
+// Scroll the connection-type line (marquee) only when it's too long to fit.
+function applyScroll(sub) {
+  const track = sub.querySelector(".subTrack");
+  if (!track) return;
+  sub.classList.remove("scroll");
+  track.querySelectorAll(".subTxt").forEach((e, i) => { if (i > 0) e.remove(); });
+  const first = track.querySelector(".subTxt");
+  if (!first) return;
+  if (first.scrollWidth > sub.clientWidth + 1) {
+    const dup = first.cloneNode(true);
+    dup.setAttribute("aria-hidden", "true");
+    track.append(dup);
+    sub.classList.add("scroll");
+  }
+}
+
 async function refreshDevices(manual = false) {
   const list = $("deviceList");
   const btn = $("refreshBtn");
@@ -162,6 +184,7 @@ async function refreshDevices(manual = false) {
       list.append(li);
     } else {
       for (const d of devices) list.append(deviceRow(d));
+      requestAnimationFrame(() => list.querySelectorAll(".deviceSub").forEach(applyScroll));
     }
   } catch (e) {
     list.innerHTML = "";

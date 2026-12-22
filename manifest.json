@@ -1,13 +1,13 @@
 {
-  "version": "3.19.0",
+  "version": "3.20.0",
   "minShell": "2.2.0",
-  "notes": "Group Tone and Reachable into a Dealer Options menu per remote",
+  "notes": "Scrolling connection type; remote rows back to compact width",
   "files": {
     "server.js": "fe4d6e06100173ba886879a5bfaed321d93ab31af8145897c1078fd9d331cca9",
-    "package.json": "186c20ee17a0f17e1935c6a1d2925d24b9c263575208b8a676142364457863c7",
-    "public/app.js": "0582948a910c4f07aa15461cdbda93719bd1db534c925f9b735391c3c2583edd",
+    "package.json": "eac2d3161077bfc169a23d740cc92af0d0473d7faafe5e36e9e915ccef19808b",
+    "public/app.js": "3260aa9e1f42ebcdf0ba217c7634efc8d0718915ccd14d34197ff6cb0fb42f8f",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "db60327efd12e38223cc70d66c0587e211dd3760463b60e6e9cb3b5d0e831981",
-    "public/style.css": "a83a5b15b4c402b509741064872bdf40a73f25c940b4025597aadc36ef42cf0c"
+    "public/style.css": "f8386b75630db6ed7ff8af7fdf9e9409d66af159da63638818a48b6a8e30e10d"
   }
 }
