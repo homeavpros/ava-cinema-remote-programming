@@ -615,7 +615,7 @@ class StreamService : Service() {
     }
 
     /** A loud, short series of beeps on the alarm stream, so the remote can be located. */
-    private fun playLocateTone() = Tones.locate()
+    private fun playLocateTone() = Tones.locate(this)
 
     private fun deviceName(): String {
         AppState.remoteName(this)?.let { return it }

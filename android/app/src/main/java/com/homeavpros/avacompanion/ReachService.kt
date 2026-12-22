@@ -161,7 +161,7 @@ class ReachService : Service() {
                             if (!on) { if (newToken != null) send(out, JSONObject().put("type", "token").put("token", newToken)); send(out, JSONObject().put("type", "configured")); shutdown(); return }
                         }
                         if (msg.optBoolean("tone")) {
-                            Tones.locate()
+                            Tones.locate(this)
                             if (newToken != null) send(out, JSONObject().put("type", "token").put("token", newToken))
                             send(out, JSONObject().put("type", "toned"))
                             break

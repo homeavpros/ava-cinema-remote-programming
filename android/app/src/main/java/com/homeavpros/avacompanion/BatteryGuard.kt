@@ -53,7 +53,7 @@ object BatteryGuard {
         if (charging) { AppState.clearBatteryMute(ctx); clearNotification(ctx); return }   // plugged in: stop
         if (level < 0 || level > THRESHOLD) { clearNotification(ctx); return }
         if (System.currentTimeMillis() < AppState.batteryMuteUntil(ctx)) return             // muted for now
-        Tones.lowBattery()
+        Tones.lowBattery(ctx)
         showPopup(ctx, level)
     }
 
