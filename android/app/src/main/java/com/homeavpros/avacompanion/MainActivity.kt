@@ -142,6 +142,7 @@ class MainActivity : Activity() {
             AppState.forgetComputers(this)
             refresh()
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
+        card3.addView(label("*Pressing this will disable certain remote services provided by your CI", 12f, amber).apply { setPadding(0, dp(8), 0, 0) })
         column.addView(card3)
 
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
