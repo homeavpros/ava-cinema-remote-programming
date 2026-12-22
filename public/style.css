@@ -316,7 +316,18 @@ details.alt summary:hover { color: var(--text); }
 .controlBar button:hover { background: var(--surface-2); color: var(--text); }
 .controlBar button:active { background: var(--accent-soft); color: #c3c9ff; }
 .controlBar .sep { width: 1px; height: 30px; background: var(--border); margin: 0 4px; }
-.controlBar button[data-scroll] { touch-action: none; }
+/* Up/Down stacked vertically in one control-bar slot */
+.controlBar .scrollStack { display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+.controlBar .scrollStack .stackBtn {
+  min-width: 62px; height: 26px; padding: 0; border: none; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; color: var(--text-2); touch-action: none;
+  transition: background .12s, color .12s;
+}
+.controlBar .scrollStack .stackBtn:hover { background: var(--surface-2); color: var(--text); }
+.controlBar .scrollStack .stackBtn:active { background: var(--accent-soft); color: #c3c9ff; }
+.controlBar .scrollStack .stackBtn svg { width: 18px; height: 18px; }
+@media (max-width: 520px) { .controlBar .scrollStack .stackBtn { min-width: 44px; } }
 @media (max-width: 520px) {
   .controlBar button { min-width: 44px; }
   .controlBar button span { display: none; }

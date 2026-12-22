@@ -1,13 +1,13 @@
 {
-  "version": "3.29.0",
+  "version": "3.30.0",
   "minShell": "2.2.0",
-  "notes": "Move Up/Down into the control bar, right after Back",
+  "notes": "Stack the Up/Down scroll arrows vertically in the control bar",
   "files": {
     "server.js": "2b3967bc906d3a7179bf413cb6619cce5ab51e896e74540c626f245924fefc81",
-    "package.json": "44944b15476801093c70ff05e9784d231e80dc648f4985e8269927b85456d9bf",
+    "package.json": "dcc9d4ec173a11e07fac2cc5f1cfeddf5d3dfd966b6cead85d3a68ee7e8b22e7",
     "public/app.js": "f115cd8ca64ca2e89faa06c40d6b928981597df5eeb385cb2dbc6a7a95854483",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "6b4267017851d915bce778dda7cc283d53b9af74fa1a6bddb6d8bfdd4cd8ae7d",
-    "public/style.css": "68eb95560783f60833c91c0e4841116df5dffe6e777dbc81e85bbe22637d7664"
+    "public/index.html": "24fc8bd830df6f2b8c3cd666d139a0df01e8bcbeddba30c2275efd2ce8156561",
+    "public/style.css": "2da8f010b3aed7033a25ab5ff52f5692adb90ac8961b3346084a15bd85beb116"
   }
 }

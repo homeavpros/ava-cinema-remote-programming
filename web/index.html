@@ -96,8 +96,10 @@
 
     <nav class="controlBar" aria-label="Remote buttons">
       <button data-key="4"><svg><use href="#i-back"/></svg><span>Back</span></button>
-      <button id="scrollUp" data-scroll="up"><svg><use href="#i-chevup"/></svg><span>Up</span></button>
-      <button id="scrollDown" data-scroll="down"><svg><use href="#i-chevdown"/></svg><span>Down</span></button>
+      <div class="scrollStack">
+        <button id="scrollUp" data-scroll="up" class="stackBtn" aria-label="Scroll up"><svg><use href="#i-chevup"/></svg></button>
+        <button id="scrollDown" data-scroll="down" class="stackBtn" aria-label="Scroll down"><svg><use href="#i-chevdown"/></svg></button>
+      </div>
       <button data-key="3"><svg><use href="#i-home"/></svg><span>Home</span></button>
       <button data-key="187"><svg><use href="#i-recents"/></svg><span>Recents</span></button>
       <span class="sep"></span>
