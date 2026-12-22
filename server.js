@@ -457,10 +457,10 @@ function dealerFile() { return tsFile("dealer-info.json"); }
 function loadDealer() {
   try {
     const d = JSON.parse(readFileSync(dealerFile(), "utf8"));
-    return { name: String(d.name || ""), phone: String(d.phone || ""), email: String(d.email || "") };
-  } catch { return { name: "", phone: "", email: "" }; }
+    return { name: String(d.name || ""), phone: String(d.phone || ""), email: String(d.email || ""), website: String(d.website || "") };
+  } catch { return { name: "", phone: "", email: "", website: "" }; }
 }
-function dealerHasInfo(d) { return !!(d && (d.name || d.phone || d.email)); }
+function dealerHasInfo(d) { return !!(d && (d.name || d.phone || d.email || d.website)); }
 function tsFile(name) {
   const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
   return path.join(dir, electron?.app ? name : ".ava-" + name);
@@ -1312,6 +1312,7 @@ const server = createServer(async (req, res) => {
         name: String(b.name || "").trim().slice(0, 80),
         phone: String(b.phone || "").trim().slice(0, 40),
         email: String(b.email || "").trim().slice(0, 120),
+        website: String(b.website || "").trim().slice(0, 120),
       };
       await writeFile(dealerFile(), JSON.stringify(info, null, 2));
       let pushed = 0;

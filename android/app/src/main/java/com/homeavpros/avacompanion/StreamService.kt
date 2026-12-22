@@ -325,7 +325,7 @@ class StreamService : Service() {
                     }
                     // ...and the dealer's contact info to show on the main page
                     msg.optJSONObject("dealer")?.let {
-                        AppState.setDealer(this, it.optString("name"), it.optString("phone"), it.optString("email"))
+                        AppState.setDealer(this, it.optString("name"), it.optString("phone"), it.optString("email"), it.optString("website"))
                     }
                     val display = msg.optInt("display", 0)
                     if (msg.optBoolean("tone")) {

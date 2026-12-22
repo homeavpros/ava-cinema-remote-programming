@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private lateinit var dealerNameText: TextView
     private lateinit var dealerPhoneText: TextView
     private lateinit var dealerEmailText: TextView
+    private lateinit var dealerWebsiteText: TextView
     private lateinit var keyboardMenuButton: Button
     private lateinit var reachableMenuButton: Button
     private lateinit var batteryToneMenuButton: Button
@@ -153,13 +154,15 @@ class MainActivity : Activity() {
 
         // Your installer (dealer) — shown only when the desktop app has sent contact info
         val cardDealer = card()
-        cardDealer.addView(label("Your installer", 16f, cText, bold = true))
+        cardDealer.addView(label("Your Installer", 16f, cText, bold = true))
         dealerNameText = label("", 15f, cText).apply { setPadding(0, dp(6), 0, 0) }
         dealerPhoneText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
         dealerEmailText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
+        dealerWebsiteText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
         cardDealer.addView(dealerNameText)
         cardDealer.addView(dealerPhoneText)
         cardDealer.addView(dealerEmailText)
+        cardDealer.addView(dealerWebsiteText)
         dealerCard = cardDealer
         column.addView(cardDealer)
 
@@ -496,10 +499,12 @@ class MainActivity : Activity() {
         val hasDealer = AppState.hasDealer(this)
         dealerCard.visibility = if (hasDealer) View.VISIBLE else View.GONE
         if (hasDealer) {
-            val n = AppState.dealerName(this); val p = AppState.dealerPhone(this); val e = AppState.dealerEmail(this)
+            val n = AppState.dealerName(this); val p = AppState.dealerPhone(this)
+            val e = AppState.dealerEmail(this); val w = AppState.dealerWebsite(this)
             dealerNameText.text = n; dealerNameText.visibility = if (n.isNotEmpty()) View.VISIBLE else View.GONE
             dealerPhoneText.text = p; dealerPhoneText.visibility = if (p.isNotEmpty()) View.VISIBLE else View.GONE
             dealerEmailText.text = e; dealerEmailText.visibility = if (e.isNotEmpty()) View.VISIBLE else View.GONE
+            dealerWebsiteText.text = w; dealerWebsiteText.visibility = if (w.isNotEmpty()) View.VISIBLE else View.GONE
         }
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 

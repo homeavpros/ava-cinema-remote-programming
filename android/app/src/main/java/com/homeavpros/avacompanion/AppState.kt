@@ -80,13 +80,16 @@ object AppState {
     fun dealerName(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerName", "") ?: ""
     fun dealerPhone(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerPhone", "") ?: ""
     fun dealerEmail(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerEmail", "") ?: ""
-    fun hasDealer(ctx: Context) = dealerName(ctx).isNotEmpty() || dealerPhone(ctx).isNotEmpty() || dealerEmail(ctx).isNotEmpty()
+    fun dealerWebsite(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerWebsite", "") ?: ""
+    fun hasDealer(ctx: Context) = dealerName(ctx).isNotEmpty() || dealerPhone(ctx).isNotEmpty() ||
+        dealerEmail(ctx).isNotEmpty() || dealerWebsite(ctx).isNotEmpty()
 
-    fun setDealer(ctx: Context, name: String, phone: String, email: String) {
+    fun setDealer(ctx: Context, name: String, phone: String, email: String, website: String) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("dealerName", name.trim().take(80))
             .putString("dealerPhone", phone.trim().take(40))
             .putString("dealerEmail", email.trim().take(120))
+            .putString("dealerWebsite", website.trim().take(120))
             .apply()
     }
 

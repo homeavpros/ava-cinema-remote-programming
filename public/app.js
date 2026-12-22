@@ -409,7 +409,8 @@ async function loadDealer() {
     $("dealerName").value = d.name || "";
     $("dealerPhone").value = d.phone || "";
     $("dealerEmail").value = d.email || "";
-    const has = (d.name || d.phone || d.email);
+    $("dealerWebsite").value = d.website || "";
+    const has = (d.name || d.phone || d.email || d.website);
     $("dealerSaveBtn").textContent = has ? "Update" : "Save";
     dealerLoaded = true;
   } catch {}
@@ -427,6 +428,7 @@ $("dealerForm").onsubmit = async (e) => {
     name: $("dealerName").value.trim(),
     phone: $("dealerPhone").value.trim(),
     email: $("dealerEmail").value.trim(),
+    website: $("dealerWebsite").value.trim(),
   };
   btn.disabled = true;
   msg.className = "menuMsg";
@@ -434,7 +436,7 @@ $("dealerForm").onsubmit = async (e) => {
   try {
     const r = await api("/api/dealer", info);
     msg.className = "menuMsg ok";
-    const has = (info.name || info.phone || info.email);
+    const has = (info.name || info.phone || info.email || info.website);
     msg.textContent = has
       ? (r.pushed ? `Saved. Sent to ${r.pushed} online remote${r.pushed === 1 ? "" : "s"}.` : "Saved. It'll appear on each remote when it's online.")
       : "Cleared. It won't show on remotes.";

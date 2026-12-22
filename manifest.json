@@ -1,13 +1,13 @@
 {
-  "version": "3.31.0",
+  "version": "3.32.0",
   "minShell": "2.2.0",
-  "notes": "Add Dealer Info (name, phone, email) that shows on the remote's main screen",
+  "notes": "Dealer Info: add Website field",
   "files": {
-    "server.js": "a4f554e5d87c87185cfdf9811aba2206005704eb9ecc1067f951b26f27a12491",
-    "package.json": "788d76f7fdc1ed25e25cef884c8f73cab2776cdcfbc6713a01cfc5c22ddc20a6",
-    "public/app.js": "8fc069644054faa6b71142baf6fd3f39d6317e1916c9973101948de86c3877c4",
+    "server.js": "f957d7eb5be3877e29b3c20c29f674d21c183d1c09c05262c0ebf6de63da2c50",
+    "package.json": "39fe0c85716939ab76bf01eb598506c9d15e716929c0c5d7331f86d0c84dfc8d",
+    "public/app.js": "ac0f953164eab564ace315694e6823388bb928111f4ed7f9f64637262e0f1643",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "c4f460966bc458e2d8c51d92454d938853a415b28078a6c0061704e008df72f7",
+    "public/index.html": "eafb7a0fe80873760a5acd382e93ce3a1241ee13752a786e583678d2a93b8a09",
     "public/style.css": "9fc24df855b0abe59b37f41ea05b3937fcd112faa6db53b755eec41360d823a8"
   }
 }
