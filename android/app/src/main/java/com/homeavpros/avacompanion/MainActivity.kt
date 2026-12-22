@@ -58,7 +58,6 @@ class MainActivity : Activity() {
     private var page = "main"
     private lateinit var bottomBar: LinearLayout
     private lateinit var accessMenuButton: Button
-    private lateinit var nameMenuButton: Button
     private lateinit var shareAccessHint: TextView
     private lateinit var keyboardMenuButton: Button
     private lateinit var updatesMenuButton: Button
@@ -118,6 +117,34 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(20))
         })
 
+        // Dealer: name and save this remote for future recall
+        val cardDealer = card()
+        cardDealer.addView(label("Dealer", 16f, cText, bold = true))
+        cardDealer.addView(label("Name this remote and save it. The name shows on your computer, so you can recall this remote later.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        val dealerName = EditText(this).apply {
+            hint = "Remote name (e.g. Smith Theater)"
+            setHintTextColor(Color.parseColor("#6D717C"))
+            setTextColor(cText)
+            textSize = 16f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            setText(AppState.remoteName(this@MainActivity) ?: "")
+        }
+        cardDealer.addView(dealerName)
+        val dealerMsg = label("", 13f, green).apply { setPadding(0, dp(8), 0, 0) }
+        cardDealer.addView(button("Save remote") {
+            val n = dealerName.text.toString().trim()
+            AppState.setRemoteName(this, n)
+            dealerMsg.setTextColor(green)
+            dealerMsg.text = if (n.isEmpty()) "Using the device's default name." else "Saved. Your computer will show \u201C$n\u201D under Dealer Installed Remotes."
+            refresh()
+        })
+        cardDealer.addView(dealerMsg)
+        column.addView(cardDealer)
+
         // Share
         val card2 = card()
         card2.addView(label("Share the screen", 16f, cText, bold = true))
@@ -156,8 +183,6 @@ class MainActivity : Activity() {
         val opts = subPage("Options", "main")
         accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
         opts.addView(accessMenuButton)
-        nameMenuButton = menuButton("Change remote's name") { showPage("rename") }
-        opts.addView(nameMenuButton)
         updatesMenuButton = menuButton("Check for updates") { showPage("updates"); onUpdateButton() }
         opts.addView(updatesMenuButton)
         opts.addView(menuButton("Ashely's Control Code") { showPage("add"); makeAddCode() })
@@ -165,33 +190,6 @@ class MainActivity : Activity() {
         opts.addView(menuButton("Odds & Ends") { showPage("odds") })
         pages["options"] = scroll(opts)
 
-        // ---------- Change remote's name page ----------
-        val ren = subPage("Change remote's name", "options")
-        ren.addView(label("This is the name your computer shows for this remote.", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
-        val nameInput = EditText(this).apply {
-            hint = "Remote name"
-            setHintTextColor(Color.parseColor("#6D717C"))
-            setTextColor(cText)
-            textSize = 16f
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
-        }
-        ren.addView(nameInput)
-        val nameMsg = label("", 13f, green).apply { setPadding(0, dp(8), 0, 0) }
-        ren.addView(button("Save") {
-            AppState.setRemoteName(this, nameInput.text.toString())
-            nameMsg.setTextColor(green)
-            nameMsg.text = if (nameInput.text.toString().isBlank()) "Using the device's default name." else "Saved. Your computer will show this name."
-            // The beacon announces the new name within a couple of seconds; open a connection after that to see it.
-            refresh()
-        })
-        ren.addView(nameMsg)
-        nameInput.setText(AppState.remoteName(this) ?: "")
-        ren.tag = nameInput
-        pages["rename"] = scroll(ren)
 
         // ---------- Odds & Ends page ----------
         val odds = subPage("Odds & Ends", "options")
@@ -423,7 +421,6 @@ class MainActivity : Activity() {
     private fun refresh() {
         val accessOn = isAccessibilityOn()
         accessMenuButton.text = "Allow control (once)   ·   " + (if (accessOn) "On" else "Off")
-        nameMenuButton.text = "Change remote's name   ·   " + deviceLabel()
         accessMenuButton.setTextColor(if (accessOn) green else amber)
         shareAccessHint.visibility = if (accessOn) View.GONE else View.VISIBLE
         val hideKb = AppState.hideKeyboardWhenConnected(this)
