@@ -20,6 +20,7 @@ import android.os.BatteryManager
 object BatteryGuard {
     const val ACTION_CHECK = "com.homeavpros.avacompanion.BATTERY_CHECK"
     const val ACTION_MUTE = "com.homeavpros.avacompanion.BATTERY_MUTE"
+    const val ACTION_IGNORE = "com.homeavpros.avacompanion.BATTERY_IGNORE"
     const val THRESHOLD = 10        // beep at/below this
     const val MONITOR_BELOW = 20    // only poll frequently once we're this low (and unplugged)
     const val INTERVAL_MS = 5 * 60_000L
@@ -78,13 +79,18 @@ object BatteryGuard {
             ctx, 102, Intent(ctx, BatteryReceiver::class.java).setAction(ACTION_MUTE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val ignore = PendingIntent.getBroadcast(
+            ctx, 104, Intent(ctx, BatteryReceiver::class.java).setAction(ACTION_IGNORE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val n = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_low_battery)
             .setContentTitle("Remote battery low — $level%")
-            .setContentText("Plug in this remote. Tap Mute to silence the tone for 4 hours.")
+            .setContentText("Plug in this remote. Mute silences it for 4 hours; Ignore clears this one.")
             .setCategory(Notification.CATEGORY_ALARM)
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Mute 4 hours", mute).build())
+            .addAction(Notification.Action.Builder(null, "Ignore", ignore).build())
             .setAutoCancel(false)
             .build()
         try { mgr.notify(NOTIF_ID, n) } catch (_: Exception) {}
@@ -107,6 +113,10 @@ class BatteryReceiver : BroadcastReceiver() {
                 AppState.muteBatteryTone(ctx, 4)
                 BatteryGuard.clearNotification(ctx)
                 BatteryGuard.evaluate(ctx)   // keep watching so it resumes when the mute expires
+            }
+            BatteryGuard.ACTION_IGNORE -> {
+                // Dismiss just this alert; it comes back on the next check (no 4-hour mute)
+                BatteryGuard.clearNotification(ctx)
             }
             Intent.ACTION_POWER_CONNECTED, Intent.ACTION_BATTERY_OKAY -> {
                 AppState.clearBatteryMute(ctx)
