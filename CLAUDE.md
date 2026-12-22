@@ -1,0 +1,24 @@
+# AVA Cinema Remote Companion — project notes for Claude
+
+## Keep the two apps in sync (IMPORTANT)
+There are **two separate front-end apps** that share the same behavior:
+
+- **Desktop app** — `public/` (served by `server.js`, packaged with Electron via `main.js`).
+- **Browser app** — `web/` (static files: `index.html`, `app.js`, `style.css`, `ava-bg.webp`), hosted on Cloudflare.
+
+**When you change a feature, bug, wording, or look in one, make the matching change in the other too**, unless the feature cannot exist there. Then publish/deploy both so users of each get it automatically.
+
+Browser-only limits (do NOT try to port these to `web/`): LAN discovery, direct LAN connections, the adb/scrcpy method, and the installer/"Update now" banner. The browser app is **relay-only**.
+
+## How each updates its users
+- **Desktop:** run `node scripts/make-update.mjs <version> "<notes>" <minShell>`, then commit + push. Apps pick it up via the in-app update banner. A new installer is only needed when `minShell` must rise. Build the Windows installer with `RM_EXTRACT_UNINSTALLER=1 npx electron-builder --win nsis --x64`; the Mac `.dmg` builds on GitHub Actions (`.github/workflows/mac.yml`).
+- **Companion Android app:** `android/`, built by `.github/workflows/android.yml`, released as `companion-latest` (`ava-remote-companion.apk` + `ava-remote-setup.apk`). Remotes self-update.
+- **Browser app:** the Cloudflare Worker `ava-remote-web` serves `web/` straight from the repo's `main` branch (≈1-minute cache). Just commit + push `web/`; the live site updates within a minute. Live at https://ava-remote-web.holy-dawn-5738.workers.dev
+
+## Cloudflare (account sales@homeavpros.com)
+- Relay Worker `ava-remote-relay` + Durable Object class `Room` (source in `relay/src/index.js`). Default relay URL baked into both apps and the companion: `https://ava-remote-relay.holy-dawn-5738.workers.dev`.
+- Deploy via the Cloudflare MCP tools (`mcp__Cloudflare__execute`), not wrangler (the sandbox can't reach the Cloudflare API from the shell). The relay keeps its `ROOMS` Durable Object binding; no new migration when only the code changes.
+- The relay's `/pair` endpoint sends CORS headers so the browser app can call it.
+
+## Git
+Commit as `user.name=homeavpros`. Push to `origin main`. Repo is public: `homeavpros/ava-cinema-remote-programming`.
