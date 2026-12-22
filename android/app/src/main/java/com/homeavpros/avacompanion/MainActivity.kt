@@ -202,7 +202,7 @@ class MainActivity : Activity() {
         val opts = subPage("Options", "main")
         accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
         opts.addView(accessMenuButton)
-        opts.addView(menuButton("Save in Desktop") { showPage("dealer") })
+        opts.addView(menuButton("Name this remote") { showPage("dealer") })
         updatesMenuButton = menuButton("Check for updates") { showPage("updates"); onUpdateButton() }
         opts.addView(updatesMenuButton)
         opts.addView(menuButton("Ashely's Control Code") { showPage("add"); makeAddCode() })
@@ -211,7 +211,7 @@ class MainActivity : Activity() {
         pages["options"] = scroll(opts)
 
         // ---------- Dealer page ----------
-        val dealer = subPage("Save in Desktop", "options")
+        val dealer = subPage("Name this remote", "options")
         dealer.addView(label("Name this remote and save it. The name shows on your computer, so you can recall this remote later (it appears under “Dealer Installed Remotes”).", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
         val dealerName = EditText(this).apply {
             hint = "Remote name (e.g. Smith Theater)"
