@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -178,11 +179,10 @@ object Updater {
     /**
      * Download the APK and hand it to Android's installer.
      *
-     * Normal updates use the installer the user confirms on screen. That keeps a foreground UI
-     * present, so if Play Protect wants to warn ("Harmful app blocked"), its dialog can actually
-     * appear with an "Install anyway" button — a quiet/store-style install has no UI for that
-     * dialog, so Play Protect suppresses it and the install session hangs forever.
-     * [storeMode] (only the Accessibility "reinstall as store" action) opts into the quiet path.
+     * Normal updates open the standard system installer (ACTION_VIEW on the APK via [ApkProvider]).
+     * That flow shows Play Protect's warning inline with an "Install anyway" button — the
+     * PackageInstaller session API instead suppressed that warning and hung on these devices.
+     * [storeMode] (only the Accessibility "reinstall as store" action) uses the quiet session path.
      */
     fun install(ctx: Context, storeMode: Boolean = false) {
         if (state == State.DOWNLOADING || state == State.INSTALLING) return
@@ -193,6 +193,9 @@ object Updater {
             try {
                 val apk = File(app.cacheDir, "update.apk")
                 httpDownload(BASE + "ava-remote-companion.apk?v=$availableCode", apk)
+
+                if (!storeMode) { launchSystemInstaller(app); return@thread }
+
                 state = State.INSTALLING
                 // Arm before committing so a never-returning verifier can't leave us stuck.
                 armWatchdog(app, INSTALL_TIMEOUT_MS)
@@ -200,8 +203,6 @@ object Updater {
                 val installer = app.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(app.packageName)
-                // Only the deliberate "reinstall as store" action tries the quiet, app-store style
-                // install. Normal updates fall through to the installer the user confirms on screen.
                 if (tryQuiet) {
                     if (Build.VERSION.SDK_INT >= 33) params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
                     if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
@@ -221,6 +222,28 @@ object Updater {
                 cancelWatchdog()
                 state = State.FAILED
                 message = "Update failed (${e.message})"
+            }
+        }
+    }
+
+    /** Open the standard system installer for the downloaded APK (Play Protect warning shows inline). */
+    private fun launchSystemInstaller(app: Context) {
+        state = State.INSTALLING
+        main.post {
+            try {
+                val uri = Uri.parse("content://${app.packageName}.apk/update.apk")
+                val i = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                app.startActivity(i)
+                // The system installer now owns the flow. Don't auto-reopen it on resume; let the
+                // user confirm (incl. "Install anyway") or come back and tap Update again.
+                lastCheck = System.currentTimeMillis()
+                state = State.AVAILABLE
+                message = null
+            } catch (e: Exception) {
+                state = State.FAILED
+                message = "Couldn't open the installer (${e.message})"
             }
         }
     }
