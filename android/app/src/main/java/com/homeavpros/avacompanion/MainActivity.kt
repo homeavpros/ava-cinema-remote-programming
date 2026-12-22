@@ -180,15 +180,17 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         dealerNameText = label("", 15f, cText)
-        dealerPhoneText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
-        dealerEmailText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
-        dealerWebsiteText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
+        dealerPhoneText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0) }
+        dealerEmailText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0) }
+        dealerWebsiteText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0) }
         infoCol.addView(dealerNameText)
         infoCol.addView(dealerPhoneText)
         infoCol.addView(dealerEmailText)
         infoCol.addView(dealerWebsiteText)
         dealerRow.addView(infoCol)
         cardDealer.addView(dealerRow)
+        cardDealer.addView(label("Tap to save to your contacts", 12.5f, accent).apply { setPadding(0, dp(10), 0, 0) })
+        cardDealer.setOnClickListener { showInstallerDialog() }
         dealerCard = cardDealer
         column.addView(cardDealer)
 
@@ -424,6 +426,39 @@ class MainActivity : Activity() {
         content.addView(label("How this app uses Accessibility", 18f, amber, bold = true))
         content.addView(label(accessibilityDisclosure, 14f, cText).apply { setPadding(0, dp(12), 0, dp(18)) })
         content.addView(button("Got it") { dlg.dismiss() })
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dlg.setContentView(ScrollView(this).apply { addView(content) })
+        dlg.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(surface); cornerRadius = dp(22).toFloat() })
+        dlg.window?.setLayout((resources.displayMetrics.widthPixels * 0.9f).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        dlg.show()
+    }
+
+    /** Popup with the "Save your Installer" QR, opened by tapping the Your Installer card. */
+    private fun showInstallerDialog() {
+        val vcard = DealerQr.vcard(this)
+        if (vcard.isEmpty()) return
+        val dlg = Dialog(this)
+        val pad = dp(24)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pad, pad, pad, pad)
+        }
+        content.addView(label("Save your Installer", 18f, cText, bold = true))
+        content.addView(label("Save to your contacts", 14f, muted).apply { setPadding(0, dp(4), 0, dp(16)) })
+        content.addView(ImageView(this).apply {
+            val sz = dp(240)
+            layoutParams = LinearLayout.LayoutParams(sz, sz)
+            setBackgroundColor(Color.WHITE)
+            val p = dp(12); setPadding(p, p, p, p)
+            setImageBitmap(DealerQr.bitmap(vcard, 640))
+        })
+        content.addView(label("Scan with your phone's camera to add your installer's contact.", 12.5f, muted).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(18))
+        })
+        content.addView(button("Close") { dlg.dismiss() })
         dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dlg.setContentView(ScrollView(this).apply { addView(content) })
         dlg.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(surface); cornerRadius = dp(22).toFloat() })
