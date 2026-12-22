@@ -11,50 +11,61 @@ import android.content.Intent
 import android.os.BatteryManager
 
 /**
- * Watches the battery in the background (via a repeating alarm, so it works even when the app
- * is closed) and plays the "10% Battery tone" every 5 minutes while the battery is at/below 10%
- * and not charging. A heads-up popup lets the user mute it for 4 hours, and charging stops it.
+ * Watches the battery and plays the "10% Battery tone" while the battery is at/below 10% and not
+ * charging. To save power it does NOT poll around the clock: the system's own battery-low and
+ * power-disconnected broadcasts wake it, and it only runs a short 5-minute poll while the battery
+ * is actually in the low window (<=20%) and unplugged — then stops entirely once charged or healthy.
+ * A heads-up popup lets the user mute the tone for 4 hours, and plugging in stops it.
  */
 object BatteryGuard {
     const val ACTION_CHECK = "com.homeavpros.avacompanion.BATTERY_CHECK"
     const val ACTION_MUTE = "com.homeavpros.avacompanion.BATTERY_MUTE"
-    const val THRESHOLD = 10
+    const val THRESHOLD = 10        // beep at/below this
+    const val MONITOR_BELOW = 20    // only poll frequently once we're this low (and unplugged)
     const val INTERVAL_MS = 5 * 60_000L
     private const val NOTIF_ID = 3
     private const val CHANNEL = "battery"
 
     fun start(ctx: Context) {
         if (!AppState.batteryTone(ctx)) { cancel(ctx); return }
-        scheduleNext(ctx, 8_000L)       // first check shortly after start
+        evaluate(ctx)   // check once now; only arms the 5-minute poll if actually low & unplugged
     }
 
-    fun scheduleNext(ctx: Context, delayMs: Long) {
+    private fun scheduleNext(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        val at = System.currentTimeMillis() + delayMs
-        try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, checkIntent(ctx)) } catch (_: Exception) {}
+        try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + INTERVAL_MS, checkIntent(ctx)) } catch (_: Exception) {}
     }
 
-    fun cancel(ctx: Context) {
+    private fun cancelAlarm(ctx: Context) {
         try { ctx.getSystemService(AlarmManager::class.java)?.cancel(checkIntent(ctx)) } catch (_: Exception) {}
-        clearNotification(ctx)
     }
+
+    fun cancel(ctx: Context) { cancelAlarm(ctx); clearNotification(ctx) }
 
     private fun checkIntent(ctx: Context): PendingIntent {
         val i = Intent(ctx, BatteryReceiver::class.java).setAction(ACTION_CHECK)
         return PendingIntent.getBroadcast(ctx, 101, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    /** The core evaluation, run on each alarm tick. */
+    /**
+     * Evaluate the battery and decide whether to keep the short poll running. Only while the battery
+     * is in the low window and unplugged do we schedule the next check — so there are no background
+     * wakeups at all when the battery is healthy or charging.
+     */
     fun evaluate(ctx: Context) {
-        if (!AppState.batteryTone(ctx)) { clearNotification(ctx); return }
+        if (!AppState.batteryTone(ctx)) { cancel(ctx); return }
         val bm = ctx.getSystemService(BatteryManager::class.java) ?: return
         val level = try { bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) } catch (_: Exception) { -1 }
         val charging = try { bm.isCharging } catch (_: Exception) { false }
-        if (charging) { AppState.clearBatteryMute(ctx); clearNotification(ctx); return }   // plugged in: stop
-        if (level < 0 || level > THRESHOLD) { clearNotification(ctx); return }
-        if (System.currentTimeMillis() < AppState.batteryMuteUntil(ctx)) return             // muted for now
-        Tones.lowBattery(ctx)
-        showPopup(ctx, level)
+        if (charging) { AppState.clearBatteryMute(ctx); cancel(ctx); return }         // plugged in: stop entirely
+        if (level < 0 || level > MONITOR_BELOW) { cancel(ctx); return }               // healthy: no polling
+        // Unplugged and low: beep at/below the threshold (unless muted), and keep the short poll going.
+        if (level <= THRESHOLD) {
+            if (System.currentTimeMillis() >= AppState.batteryMuteUntil(ctx)) { Tones.lowBattery(ctx); showPopup(ctx, level) }
+        } else {
+            clearNotification(ctx)   // 11–20%: just watching, no tone yet
+        }
+        scheduleNext(ctx)
     }
 
     private fun showPopup(ctx: Context, level: Int) {
@@ -84,7 +95,10 @@ object BatteryGuard {
     }
 }
 
-/** Receives the periodic battery check, the Mute action, and charger-connected events. */
+/**
+ * Reacts to the system's battery/power broadcasts (so we don't poll around the clock), the periodic
+ * check while low, and the Mute action.
+ */
 class BatteryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val ctx = context.applicationContext
@@ -92,17 +106,13 @@ class BatteryReceiver : BroadcastReceiver() {
             BatteryGuard.ACTION_MUTE -> {
                 AppState.muteBatteryTone(ctx, 4)
                 BatteryGuard.clearNotification(ctx)
+                BatteryGuard.evaluate(ctx)   // keep watching so it resumes when the mute expires
             }
-            Intent.ACTION_POWER_CONNECTED -> {
+            Intent.ACTION_POWER_CONNECTED, Intent.ACTION_BATTERY_OKAY -> {
                 AppState.clearBatteryMute(ctx)
-                BatteryGuard.clearNotification(ctx)
+                BatteryGuard.cancel(ctx)     // charged / healthy: stop all polling
             }
-            else -> {   // ACTION_CHECK (and any explicit wake)
-                BatteryGuard.evaluate(ctx)
-            }
+            else -> BatteryGuard.evaluate(ctx)  // ACTION_CHECK, BATTERY_LOW, POWER_DISCONNECTED, boot
         }
-        // Keep the 5-minute cycle going while the feature is on.
-        if (AppState.batteryTone(ctx)) BatteryGuard.scheduleNext(ctx, BatteryGuard.INTERVAL_MS)
-        else BatteryGuard.cancel(ctx)
     }
 }
