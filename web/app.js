@@ -927,6 +927,30 @@ document.querySelectorAll(".controlBar button").forEach((btn) => {
   });
 });
 
+// Up/Down scroll pad: scroll the focused screen (hold to keep scrolling)
+function scrollActive(dir) {
+  const v = lastFocused || views[0];
+  if (!v) return;
+  const r = v.canvas.getBoundingClientRect();
+  const ev = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  v.send({ type: "scroll", ...v.toDevice(ev), hscroll: 0, vscroll: dir > 0 ? 3 : -3 });
+}
+function holdScroll(id, dir) {
+  const btn = $(id);
+  if (!btn) return;
+  let timer = null;
+  const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+  btn.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    scrollActive(dir);
+    stop();
+    timer = setInterval(() => scrollActive(dir), 180);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => btn.addEventListener(ev, stop));
+}
+holdScroll("scrollUp", 1);
+holdScroll("scrollDown", -1);
+
 // ----- PIN popup -----
 let pinDialogView = null;
 function closePinDialog() { $("pinDialog").hidden = true; pinDialogView = null; }

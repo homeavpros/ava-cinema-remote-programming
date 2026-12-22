@@ -1,13 +1,13 @@
 {
-  "version": "3.26.0",
+  "version": "3.27.0",
   "minShell": "2.2.0",
-  "notes": "Fix Dealer Options saying 'not paired' on remotes you haven't just mirrored",
+  "notes": "Up/Down scroll buttons in the live view; fix Add-remote-with-code path",
   "files": {
     "server.js": "2b3967bc906d3a7179bf413cb6619cce5ab51e896e74540c626f245924fefc81",
-    "package.json": "f2717573bd69e92802e1952054156246afa57e394cb69855c4abb7ebeea3fd41",
-    "public/app.js": "1120f54154e2d721bc33e8b9e3c1ce2b6a3b9ff7d54754918ae9dd236e8e85e9",
+    "package.json": "2f2d4a7917410d76f0174ec1053d6b435d1a013d96e5fc0e389b9390d72455e1",
+    "public/app.js": "f693637239c871e8266d50d9143694e135ba2a3c336229e32be2ad0769351266",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "bf665b9bf5b31ec9f34f66e69a9d263822007c35df759e6fa8a301d673baa8b0",
-    "public/style.css": "b9685003a167c81eb80b732281da8d9aafead099a5c13b28e88c12e231ce436c"
+    "public/index.html": "bf517c72f38a2c92994ea81c79c2a0db7902162ab2f94b51b470df6f9baa14ad",
+    "public/style.css": "e6607f3abe02811418bac72a1169f9fe07dac8b50b8d19e65d4eb84ddbf1376c"
   }
 }
