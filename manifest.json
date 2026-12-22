@@ -1,10 +1,10 @@
 {
-  "version": "3.25.0",
+  "version": "3.26.0",
   "minShell": "2.2.0",
-  "notes": "New app icon that resembles the AVA remote",
+  "notes": "Fix Dealer Options saying 'not paired' on remotes you haven't just mirrored",
   "files": {
-    "server.js": "6054e86eaa247af0fad7ba3a38f9cdd106f0b13ea4331ad15e496fbd6396a5f9",
-    "package.json": "12568c726278e8880b6a0fcdf4d5531a8b701c0f29b6acadf3e452b3e0187b39",
+    "server.js": "2b3967bc906d3a7179bf413cb6619cce5ab51e896e74540c626f245924fefc81",
+    "package.json": "f2717573bd69e92802e1952054156246afa57e394cb69855c4abb7ebeea3fd41",
     "public/app.js": "1120f54154e2d721bc33e8b9e3c1ce2b6a3b9ff7d54754918ae9dd236e8e85e9",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "bf665b9bf5b31ec9f34f66e69a9d263822007c35df759e6fa8a301d673baa8b0",

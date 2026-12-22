@@ -896,6 +896,23 @@ function markUsed(id) {
   all[id] = Date.now();
   try { writeFileSync(usedFile(), JSON.stringify(all, null, 2)); } catch {}
 }
+/**
+ * Keep the pairing fresh for remotes that are currently online, so the idle timeout only
+ * forgets a pairing after a remote has actually been unreachable for a while. Without this,
+ * Dealer Options (tone / reachable / battery) on a paired-but-not-mirrored remote wrongly
+ * reported "not paired" once the 10-minute idle timer lapsed. Throttled to one write / 30s.
+ */
+function touchPairings(ids) {
+  if (!ids || !ids.length) return;
+  const tokens = loadTokens();
+  const used = loadUsed();
+  const now = Date.now();
+  let changed = false;
+  for (const id of ids) {
+    if (tokens[id] && now - (used[id] || 0) > 30_000) { used[id] = now; changed = true; }
+  }
+  if (changed) try { writeFileSync(usedFile(), JSON.stringify(used, null, 2)); } catch {}
+}
 /** The saved pairing for this remote, or "" if there's none or it has expired (then it's deleted). */
 function validToken(id) {
   const tokens = loadTokens();
@@ -1307,6 +1324,7 @@ const server = createServer(async (req, res) => {
         probeRelayRemotes();
       }
       const u = relayUrl();
+      touchPairings(liveCompanions().map((c) => c.id));   // keep online remotes' pairing from going idle-stale
       const remotes = Object.entries(knownRemotes()).map(([id, r]) => {
         const c = companions.get(id);
         const live = !!(c && Date.now() - c.seen < 20000);
@@ -1348,6 +1366,7 @@ const server = createServer(async (req, res) => {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       let devices = await listDevices().catch(() => []);
       if (await autoConnect(devices)) devices = await listDevices().catch(() => []);
+      touchPairings(liveCompanions().map((c) => c.id));   // keep online remotes' pairing from going idle-stale
       for (const c of liveCompanions()) {
         if (!companionOnline(c)) continue;   // reachable-but-closed remotes live under "Dealer Installed Remotes"
         devices.push({ serial: "companion:" + c.id, state: "device", model: c.name, kind: "companion", address: c.relayRoom ? "away from home (relay)" : c.viaAddress || c.host, remote: !!c.viaAddress, reachable: c.reachable !== false, batteryTone: c.batteryTone !== false, sharing: c.sharing === true, appOpen: c.appOpen === true });
