@@ -40,6 +40,10 @@ jobs:
           sed -i 's/compileSdk = 35/compileSdk = 36/' app/build.gradle.kts
           sed -i 's/targetSdk = 35/targetSdk = 36/' app/build.gradle.kts
           echo "android.suppressUnsupportedCompileSdk=36" >> gradle.properties
+          # The Play listing expects package name ava.remote.companion (the sideload track keeps
+          # com.homeavpros.avacompanion). Only the applicationId changes; the code namespace stays.
+          sed -i 's/applicationId = "com.homeavpros.avacompanion"/applicationId = "ava.remote.companion"/' app/build.gradle.kts
+          echo "--- applicationId after edit ---"; grep applicationId app/build.gradle.kts
           echo "--- permissions after edit ---"; grep uses-permission app/src/main/AndroidManifest.xml
 
       - name: Build the signed .aab
