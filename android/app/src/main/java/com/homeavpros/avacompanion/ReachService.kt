@@ -30,10 +30,12 @@ class ReachService : Service() {
 
     companion object {
         @Volatile var instance: ReachService? = null
+        // Held off while the user is starting a share, so we don't grab the port back mid-handoff
+        @Volatile var suspended = false
 
         /** Start reachability if the setting is on and we're not already sharing. */
         fun ensure(ctx: Context) {
-            if (!AppState.alwaysReachable(ctx) || AppState.sharing) return
+            if (suspended || !AppState.alwaysReachable(ctx) || AppState.sharing) return
             if (instance != null) return
             try {
                 val i = Intent(ctx, ReachService::class.java)
@@ -42,7 +44,10 @@ class ReachService : Service() {
         }
 
         /** Stop reachability now (synchronously releasing the port), e.g. before sharing starts. */
-        fun stopNow() { instance?.shutdown() }
+        fun stopNow() { suspended = true; try { instance?.shutdown() } catch (_: Exception) {} }
+
+        /** Allow reachability to come back (e.g. after sharing stops or Start was cancelled). */
+        fun resume(ctx: Context) { suspended = false; ensure(ctx) }
     }
 
     @Volatile private var running = false
@@ -51,14 +56,22 @@ class ReachService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (AppState.sharing || !AppState.alwaysReachable(this)) { stopSelf(); return START_NOT_STICKY }
+        if (suspended || AppState.sharing || !AppState.alwaysReachable(this)) { safeStop(); return START_NOT_STICKY }
         if (running) return START_STICKY
         instance = this
         running = true
-        startForegroundNotice()
+        // A foreground service MUST post its notification promptly or the OS kills the process.
+        // If posting the typed notification fails on this OS, stop cleanly instead of crashing.
+        try { startForegroundNotice() }
+        catch (_: Exception) { running = false; if (instance === this) instance = null; safeStop(); return START_NOT_STICKY }
         startServer()
         try { RelayClient.start(this) } catch (_: Exception) {}
         return START_STICKY
+    }
+
+    private fun safeStop() {
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        try { stopSelf() } catch (_: Exception) {}
     }
 
     private fun startForegroundNotice() {
@@ -169,7 +182,7 @@ class ReachService : Service() {
         try { RelayClient.stop() } catch (_: Exception) {}
         if (instance === this) instance = null
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
-        stopSelf()
+        try { stopSelf() } catch (_: Exception) {}
     }
 
     override fun onDestroy() {

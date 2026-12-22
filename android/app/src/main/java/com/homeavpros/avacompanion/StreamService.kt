@@ -226,13 +226,25 @@ class StreamService : Service() {
     // ---------- network ----------
 
     private fun startServer() {
-        val ss = ServerSocket()
-        ss.reuseAddress = true
-        ss.bind(InetSocketAddress(AppState.TCP_PORT))
-        serverSocket = ss
+        // The reachable background service may be releasing this port as we start; retry briefly.
+        var ss: ServerSocket? = null
+        for (attempt in 0 until 15) {
+            try {
+                val s = ServerSocket()
+                s.reuseAddress = true
+                s.bind(InetSocketAddress(AppState.TCP_PORT))
+                ss = s
+                break
+            } catch (e: Exception) {
+                if (attempt == 14) throw e
+                try { Thread.sleep(100) } catch (_: InterruptedException) {}
+            }
+        }
+        val server = ss!!
+        serverSocket = server
         thread(name = "server") {
             while (running) {
-                val socket = try { ss.accept() } catch (e: Exception) { break }
+                val socket = try { server.accept() } catch (e: Exception) { break }
                 thread(name = "client") { handleClient(socket) }
             }
         }
@@ -652,7 +664,7 @@ class StreamService : Service() {
         try { wakeLock?.release() } catch (_: Exception) {}
         try { wifiLock?.release() } catch (_: Exception) {}
         // Hand the port back to the always-reachable background service, if enabled
-        ReachService.ensure(applicationContext)
+        ReachService.resume(applicationContext)
         super.onDestroy()
     }
 }

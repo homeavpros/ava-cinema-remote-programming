@@ -505,6 +505,8 @@ class MainActivity : Activity() {
             handler.postDelayed({ refresh() }, 300)
             return
         }
+        // Hand the TCP port over before the consent dialog, so it's free when the stream service binds
+        ReachService.stopNow()
         val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         @Suppress("DEPRECATION")
         startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_CAPTURE)
@@ -516,11 +518,10 @@ class MainActivity : Activity() {
         if (requestCode != REQUEST_CAPTURE) return
         if (resultCode != RESULT_OK || data == null) {
             AppState.lastError = "Screen sharing wasn't allowed."
+            ReachService.resume(this)   // bring reachability back; we didn't start sharing
             refresh()
             return
         }
-        // Free the TCP port before the stream service binds it
-        ReachService.stopNow()
         val intent = Intent(this, StreamService::class.java)
             .putExtra(StreamService.EXTRA_RESULT_CODE, resultCode)
             .putExtra(StreamService.EXTRA_DATA, data)
