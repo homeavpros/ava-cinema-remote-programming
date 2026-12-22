@@ -432,12 +432,26 @@ class ScreenView {
     if (m.type === "hello") this.auth(this.token ? "" : "");
     else if (m.type === "authfail") {
       if (this.display === 0) this.askPin(m.reason === "wrong-pin");
-      else { clearTimeout(this.retry); this.retry = setTimeout(() => { if (this.conn) this.auth(); }, 1500); }
+      else {
+        // A second screen (keypad) doesn't ask for the PIN: it waits for the main screen to
+        // pair, then reuses that saved token. Re-read it each retry so we pick it up once it's saved.
+        clearTimeout(this.retry);
+        this.retry = setTimeout(() => {
+          if (!this.conn) return;
+          this.token = (loadRemotes()[this.room] || {}).token || "";
+          this.auth();
+        }, 1500);
+      }
     } else if (m.type === "token") {
       this.token = m.token;
       const rs = loadRemotes();
       if (rs[this.room]) { rs[this.room].token = m.token; saveRemotes(rs); }
     } else if (m.type === "ready") {
+      if (m.token) { // the main screen's pairing token arrives inside "ready"
+        this.token = m.token;
+        const rs = loadRemotes();
+        if (rs[this.room]) { rs[this.room].token = m.token; saveRemotes(rs); }
+      }
       if (pinDialogView === this) closePinDialog();
       this.realWidth = m.width || 0;
       this.realHeight = m.height || 0;
