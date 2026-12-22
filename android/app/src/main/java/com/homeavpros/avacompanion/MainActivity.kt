@@ -502,7 +502,7 @@ class MainActivity : Activity() {
                 "Version ${Updater.availableName} is available."
             else "Version ${Updater.availableName} is available. Allow this app to install updates (once)."
             Updater.State.DOWNLOADING -> "Downloading version ${Updater.availableName}…"
-            Updater.State.INSTALLING -> "Installing… confirm on screen if Android asks."
+            Updater.State.INSTALLING -> "Installing… tap Install on screen (and “Install anyway” if Play Protect warns)."
             Updater.State.FAILED -> "$current · ${Updater.message ?: "update check failed"}"
             Updater.State.IDLE -> current
         }

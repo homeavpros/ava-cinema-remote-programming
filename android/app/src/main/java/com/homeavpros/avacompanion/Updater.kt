@@ -74,7 +74,7 @@ object Updater {
      */
     fun reinstallAsStore(ctx: Context) {
         if (availableCode == 0L) availableCode = installedCode(ctx)
-        install(ctx)
+        install(ctx, storeMode = true)
     }
 
     const val SETUP_PACKAGE = "com.homeavpros.avasetup"
@@ -175,12 +175,20 @@ object Updater {
         ctx.getSharedPreferences("companion", Context.MODE_PRIVATE).edit().putBoolean("quietInstallFails", true).apply()
     }
 
-    /** Download the APK and hand it to Android's installer. */
-    fun install(ctx: Context) {
+    /**
+     * Download the APK and hand it to Android's installer.
+     *
+     * Normal updates use the installer the user confirms on screen. That keeps a foreground UI
+     * present, so if Play Protect wants to warn ("Harmful app blocked"), its dialog can actually
+     * appear with an "Install anyway" button — a quiet/store-style install has no UI for that
+     * dialog, so Play Protect suppresses it and the install session hangs forever.
+     * [storeMode] (only the Accessibility "reinstall as store" action) opts into the quiet path.
+     */
+    fun install(ctx: Context, storeMode: Boolean = false) {
         if (state == State.DOWNLOADING || state == State.INSTALLING) return
         val app = ctx.applicationContext
         state = State.DOWNLOADING
-        val usePlain = plainInstall || quietDisabled(app)
+        val tryQuiet = storeMode && !plainInstall && !quietDisabled(app)
         thread(name = "update-install") {
             try {
                 val apk = File(app.cacheDir, "update.apk")
@@ -192,9 +200,9 @@ object Updater {
                 val installer = app.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 params.setAppPackageName(app.packageName)
-                // First attempt tries a quiet, app-store style install. If the device's verifier
-                // refuses that, the retry (plainInstall) uses the normal installer the user confirms.
-                if (!usePlain) {
+                // Only the deliberate "reinstall as store" action tries the quiet, app-store style
+                // install. Normal updates fall through to the installer the user confirms on screen.
+                if (tryQuiet) {
                     if (Build.VERSION.SDK_INT >= 33) params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_STORE)
                     if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }
