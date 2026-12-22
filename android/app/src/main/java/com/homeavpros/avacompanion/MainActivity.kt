@@ -117,33 +117,6 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(20))
         })
 
-        // Dealer: name and save this remote for future recall
-        val cardDealer = card()
-        cardDealer.addView(label("Dealer", 16f, cText, bold = true))
-        cardDealer.addView(label("Name this remote and save it. The name shows on your computer, so you can recall this remote later.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
-        val dealerName = EditText(this).apply {
-            hint = "Remote name (e.g. Smith Theater)"
-            setHintTextColor(Color.parseColor("#6D717C"))
-            setTextColor(cText)
-            textSize = 16f
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
-            setText(AppState.remoteName(this@MainActivity) ?: "")
-        }
-        cardDealer.addView(dealerName)
-        val dealerMsg = label("", 13f, green).apply { setPadding(0, dp(8), 0, 0) }
-        cardDealer.addView(button("Save remote") {
-            val n = dealerName.text.toString().trim()
-            AppState.setRemoteName(this, n)
-            dealerMsg.setTextColor(green)
-            dealerMsg.text = if (n.isEmpty()) "Using the device's default name." else "Saved. Your computer will show \u201C$n\u201D under Dealer Installed Remotes."
-            refresh()
-        })
-        cardDealer.addView(dealerMsg)
-        column.addView(cardDealer)
 
         // Share
         val card2 = card()
@@ -183,12 +156,41 @@ class MainActivity : Activity() {
         val opts = subPage("Options", "main")
         accessMenuButton = menuButton("Allow control (once)") { showPage("access") }
         opts.addView(accessMenuButton)
+        opts.addView(menuButton("Dealer") { showPage("dealer") })
         updatesMenuButton = menuButton("Check for updates") { showPage("updates"); onUpdateButton() }
         opts.addView(updatesMenuButton)
         opts.addView(menuButton("Ashely's Control Code") { showPage("add"); makeAddCode() })
         opts.addView(menuButton("Use a different relay") { showPage("relay") })
         opts.addView(menuButton("Odds & Ends") { showPage("odds") })
         pages["options"] = scroll(opts)
+
+        // ---------- Dealer page ----------
+        val dealer = subPage("Dealer", "options")
+        dealer.addView(label("Name this remote and save it. The name shows on your computer, so you can recall this remote later (it appears under “Dealer Installed Remotes”).", 14f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+        val dealerName = EditText(this).apply {
+            hint = "Remote name (e.g. Smith Theater)"
+            setHintTextColor(Color.parseColor("#6D717C"))
+            setTextColor(cText)
+            textSize = 16f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(10).toFloat(); setStroke(dp(1), Color.parseColor("#33FFFFFF")) }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) }
+            setText(AppState.remoteName(this@MainActivity) ?: "")
+        }
+        dealer.addView(dealerName)
+        val dealerMsg = label("", 13f, green).apply { setPadding(0, dp(8), 0, 0) }
+        dealer.addView(button("Save remote") {
+            val n = dealerName.text.toString().trim()
+            AppState.setRemoteName(this, n)
+            dealerMsg.setTextColor(green)
+            dealerMsg.text = if (n.isEmpty()) "Using the device's default name." else "Saved. Your computer will show \u201C$n\u201D under Dealer Installed Remotes."
+            refresh()
+        })
+        dealer.addView(dealerMsg)
+        dealer.tag = dealerName
+        pages["dealer"] = scroll(dealer)
 
 
         // ---------- Odds & Ends page ----------
