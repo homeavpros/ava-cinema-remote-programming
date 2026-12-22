@@ -79,6 +79,21 @@ function deviceRow(d) {
   text.append(name, sub);
   li.append(icon, text);
   if (ready) {
+    if (d.kind === "companion") {
+      const tone = document.createElement("button");
+      tone.className = "btn secondary";
+      tone.textContent = "Tone";
+      tone.title = "Play a locate beep on this remote";
+      tone.onclick = async () => {
+        tone.disabled = true;
+        const was = tone.textContent;
+        tone.textContent = "Beeping…";
+        try { await api("/api/relay/tone", { serial: d.serial }); }
+        catch (e) { setMsg(e.message, "error"); }
+        finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
+      };
+      li.append(tone);
+    }
     const btn = document.createElement("button");
     btn.className = "btn primary";
     btn.textContent = "Open";

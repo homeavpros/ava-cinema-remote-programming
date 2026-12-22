@@ -1,11 +1,11 @@
 {
-  "version": "3.16.0",
+  "version": "3.17.0",
   "minShell": "2.2.0",
-  "notes": "Renamed section to Dealer Installed Remotes",
+  "notes": "Send a locate tone to an online remote",
   "files": {
-    "server.js": "2079ff9050f7ce537be1680cf6da854de1a1566a0aa18dccea936f589926993b",
-    "package.json": "972104f2d56ae7cc2c8a69363b4a204c2e2c69354961df82f87fc27f3eab6fb8",
-    "public/app.js": "500e13efcef3f0a2e7229ccba0e7a53f10fc7f2082fb8cac0959d7c3c5448190",
+    "server.js": "eea8df9d8f6bccc0e063e1acb370486b9264806831c4f388d297653159ccdd53",
+    "package.json": "a8dbfd0ab07cfed30f9b108722ba561907256d249538407155f37694d7aea3ea",
+    "public/app.js": "41c2ec2bf5a2089e814fa7c23a50a0660239ad4b863baf4959732b19f3a0af4a",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "db60327efd12e38223cc70d66c0587e211dd3760463b60e6e9cb3b5d0e831981",
     "public/style.css": "5c1bb12a4f2978f170b6d44e5aef1db01a3a3bb657c6f903613a446b1f410b7b"

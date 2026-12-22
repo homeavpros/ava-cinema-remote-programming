@@ -170,12 +170,43 @@ function remoteRowOnline(rem) {
   sub.className = "deviceSub";
   sub.textContent = "Online through the relay";
   text.append(name, sub);
+  const tone = document.createElement("button");
+  tone.className = "btn secondary";
+  tone.textContent = "Tone";
+  tone.title = "Play a locate beep on this remote";
+  tone.onclick = async () => {
+    tone.disabled = true;
+    const was = tone.textContent;
+    tone.textContent = "Beeping…";
+    try { await sendToneWeb(rem.room); }
+    catch (e) { const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message; }
+    finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
+  };
   const btn = document.createElement("button");
   btn.className = "btn primary";
   btn.textContent = "Open";
   btn.onclick = () => openRemote(rem.room);
-  li.append(icon, text, btn);
+  li.append(icon, text, tone, btn);
   return li;
+}
+
+function sendToneWeb(room) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const token = (loadRemotes()[room] || {}).token || "";
+    const t = setTimeout(() => fin(false, new Error("The remote didn't respond.")), 12000);
+    const c = openRelay(room, {
+      onJson(m) {
+        if (m.type === "hello") c.sendJson({ type: "auth", token, display: -1, tone: true });
+        else if (m.type === "toned" || m.type === "configured") fin(true);
+        else if (m.type === "token") { const rs = loadRemotes(); if (rs[room]) { rs[room].token = m.token; saveRemotes(rs); } }
+        else if (m.type === "authfail") fin(false, new Error("Not paired yet. Open it once and enter the PIN, then try the tone."));
+      },
+      onClose() { fin(false, new Error("The remote isn't online.")); },
+      onError() { fin(false, new Error("Couldn't reach the relay.")); },
+    });
+    function fin(ok, err) { if (done) return; done = true; clearTimeout(t); c.close(); ok ? resolve() : reject(err); }
+  });
 }
 
 function renderRemotes() {

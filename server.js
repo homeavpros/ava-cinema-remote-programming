@@ -462,6 +462,39 @@ function relayUrl() {
 function knownRemotes() {
   try { const v = JSON.parse(readFileSync(knownRemotesFile(), "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; }
 }
+// Play a short locate beep on a companion remote (one-shot, lightweight).
+function sendTone(serial) {
+  const id = serial.replace(/^companion:/, "");
+  const comp = liveCompanions().find((c) => "companion:" + c.id === serial);
+  if (!comp) return Promise.reject(new Error("That remote isn't online right now."));
+  return new Promise((resolve, reject) => {
+    let buf = Buffer.alloc(0), done = false;
+    const sock = connectCompanion(comp);
+    const finish = (ok, err) => { if (done) return; done = true; clearTimeout(t); try { sock.destroy(); } catch {} ok ? resolve() : reject(err || new Error("The remote didn't respond.")); };
+    const t = setTimeout(() => finish(false, new Error("The remote didn't respond.")), 12000);
+    sock.on("error", (e) => finish(false, e));
+    sock.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 5) {
+        const len = buf.readUInt32BE(1);
+        if (buf.length < 5 + len) break;
+        const type = buf[0];
+        const payload = buf.subarray(5, 5 + len);
+        buf = buf.subarray(5 + len);
+        if (type !== 1) continue;
+        let msg; try { msg = JSON.parse(payload.toString()); } catch { continue; }
+        if (msg.type === "hello") {
+          const body = Buffer.from(JSON.stringify({ type: "auth", token: validToken(id), display: -1, tone: true }));
+          const head = Buffer.alloc(5); head[0] = 1; head.writeUInt32BE(body.length, 1);
+          sock.write(Buffer.concat([head, body]));
+        } else if (msg.type === "toned" || msg.type === "configured") finish(true);
+        else if (msg.type === "token") saveToken(id, msg.token).catch(() => {});
+        else if (msg.type === "authfail") finish(false, new Error("Not paired with this remote yet. Open it once and enter the PIN, then try the tone."));
+      }
+    });
+  });
+}
+
 async function forgetRemote(id) {
   const all = knownRemotes();
   if (!all[id]) return false;
@@ -1113,6 +1146,12 @@ const server = createServer(async (req, res) => {
       res.writeHead(204);
       res.end();
       return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/relay/tone") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const { serial } = await readBody(req);
+      try { await sendTone(String(serial || "")); return sendJson(res, 200, { ok: true }); }
+      catch (e) { return sendJson(res, 400, { error: e.message }); }
     }
     if (req.method === "POST" && url.pathname === "/api/relay/remove") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });

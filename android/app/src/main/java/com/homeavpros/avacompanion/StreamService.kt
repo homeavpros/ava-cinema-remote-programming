@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioManager
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -299,6 +300,13 @@ class StreamService : Service() {
                     val relay = msg.optString("relay")
                     if (relay.isNotEmpty()) RelayClient.setRelayUrl(this, relay)
                     val display = msg.optInt("display", 0)
+                    if (msg.optBoolean("tone")) {
+                        // Play a short locate beep so the dealer can find this remote
+                        playLocateTone()
+                        if (newToken != null) sendJson(out, JSONObject().put("type", "token").put("token", newToken))
+                        sendJson(out, JSONObject().put("type", "toned"))
+                        return
+                    }
                     if (display == -1) {
                         // Background setup only (no screen), e.g. giving us the relay address
                         if (newToken != null) sendJson(out, JSONObject().put("type", "token").put("token", newToken))
@@ -576,6 +584,20 @@ class StreamService : Service() {
             }
         } catch (_: Exception) {}
         return list.distinct()
+    }
+
+    /** A loud, short series of beeps on the alarm stream, so the remote can be located. */
+    private fun playLocateTone() {
+        try {
+            val tg = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+            thread(name = "locate-tone") {
+                try {
+                    repeat(6) { tg.startTone(ToneGenerator.TONE_CDMA_HIGH_L, 350); Thread.sleep(500) }
+                    Thread.sleep(300)
+                } catch (_: Exception) {}
+                try { tg.release() } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
     }
 
     private fun deviceName(): String {
