@@ -3,10 +3,13 @@ package com.homeavpros.avacompanion
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.provider.Settings
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 object Tones {
@@ -15,33 +18,47 @@ object Tones {
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
-    /** "Lost Remote Tone": the device's alarm sound, loud, for several seconds, so it can be found. */
-    fun locate(ctx: Context) {
+    /** "Lost Remote Tone": a loud two-tone warble (bundled) so the remote can be found. */
+    fun locate(ctx: Context) = play(ctx, R.raw.lost_remote_tone, highFallback = true)
+
+    /** "10% Battery tone": short descending chirps (bundled) — clearly different from the locate tone. */
+    fun lowBattery(ctx: Context) = play(ctx, R.raw.battery_tone, highFallback = false)
+
+    private fun play(ctx: Context, resId: Int, highFallback: Boolean) {
         val app = ctx.applicationContext
-        thread(name = "locate-tone") {
+        thread(name = "tone") {
             val restore = raiseAlarmVolume(app)
             try {
-                val uri = firstUri(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION)
-                if (!playRingtone(app, uri, 6000, loop = true)) beepFallback(highPitched = true)
+                // Play our own sound first — it doesn't depend on the device having a ringtone set.
+                if (playRes(app, resId)) return@thread
+                val type = if (highFallback) RingtoneManager.TYPE_ALARM else RingtoneManager.TYPE_NOTIFICATION
+                if (playRingtone(app, firstUri(type, RingtoneManager.TYPE_RINGTONE), 4000)) return@thread
+                beepFallback(highFallback)
             } finally { restore() }
         }
     }
 
-    /** "10% Battery tone": three short notification chirps — clearly different from the locate alarm. */
-    fun lowBattery(ctx: Context) {
-        val app = ctx.applicationContext
-        thread(name = "battery-tone") {
-            val restore = raiseAlarmVolume(app)
-            try {
-                val uri = firstUri(RingtoneManager.TYPE_NOTIFICATION, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_ALARM)
-                if (uri == null) { beepFallback(highPitched = false); return@thread }
-                var played = false
-                repeat(3) {
-                    if (playRingtone(app, uri, 1100, loop = false)) played = true
-                    Thread.sleep(450)
-                }
-                if (!played) beepFallback(highPitched = false)
-            } finally { restore() }
+    /** Plays a bundled raw sound on the alarm stream, blocking until it finishes. */
+    private fun playRes(ctx: Context, resId: Int): Boolean {
+        var mp: MediaPlayer? = null
+        return try {
+            val p = MediaPlayer(); mp = p
+            p.setAudioAttributes(alarmAttrs)
+            ctx.resources.openRawResourceFd(resId).use { afd ->
+                p.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            }
+            val done = CountDownLatch(1)
+            p.setOnCompletionListener { done.countDown() }
+            p.setOnErrorListener { _, _, _ -> done.countDown(); true }
+            p.prepare()
+            p.start()
+            done.await(15, TimeUnit.SECONDS)
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { mp?.stop() } catch (_: Exception) {}
+            try { mp?.release() } catch (_: Exception) {}
         }
     }
 
@@ -50,13 +67,11 @@ object Tones {
         return Settings.System.DEFAULT_ALARM_ALERT_URI
     }
 
-    /** Plays a ringtone URI on the alarm stream for [durationMs]. Returns false if it couldn't play. */
-    private fun playRingtone(ctx: Context, uri: Uri?, durationMs: Long, loop: Boolean): Boolean {
+    private fun playRingtone(ctx: Context, uri: Uri?, durationMs: Long): Boolean {
         if (uri == null) return false
         return try {
             val r = RingtoneManager.getRingtone(ctx, uri) ?: return false
             r.audioAttributes = alarmAttrs
-            try { r.isLooping = loop } catch (_: Throwable) {}
             r.play()
             Thread.sleep(durationMs)
             try { r.stop() } catch (_: Exception) {}
@@ -64,7 +79,6 @@ object Tones {
         } catch (_: Exception) { false }
     }
 
-    /** Last-resort beeps if no ringtone is available. */
     private fun beepFallback(highPitched: Boolean) {
         try {
             val tg = ToneGenerator(AudioManager.STREAM_ALARM, 100)
