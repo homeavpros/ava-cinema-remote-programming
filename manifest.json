@@ -1,13 +1,13 @@
 {
-  "version": "3.23.0",
+  "version": "3.24.0",
   "minShell": "2.2.0",
-  "notes": "Add 10% Battery tone (mute 4h, stops on charge); rename locate to Lost Remote Tone",
+  "notes": "Add a color-dot key at the bottom of the app",
   "files": {
     "server.js": "6054e86eaa247af0fad7ba3a38f9cdd106f0b13ea4331ad15e496fbd6396a5f9",
-    "package.json": "ad474d5622b6bb5763c5d09d095ecb5f2cf74d7f83f46bde15d588e194b4dd6c",
+    "package.json": "617b5a6258e5ba150e526948e555d53a49c2e178755c0037e6b063eff109b040",
     "public/app.js": "1120f54154e2d721bc33e8b9e3c1ce2b6a3b9ff7d54754918ae9dd236e8e85e9",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "0e09f665014e3195a3f033857fe62248383aa6c7be8e3ac3b483faab51b30623",
-    "public/style.css": "f8386b75630db6ed7ff8af7fdf9e9409d66af159da63638818a48b6a8e30e10d"
+    "public/index.html": "7cb7e6e794979e4b5cccf79fc4fc4205f938af88fcbaa3a6ece83b4f0777ca4a",
+    "public/style.css": "b9685003a167c81eb80b732281da8d9aafead099a5c13b28e88c12e231ce436c"
   }
 }
