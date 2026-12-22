@@ -156,7 +156,7 @@ class ReachService : Service() {
                         }
                         // Save the dealer's contact info to show on the main page
                         msg.optJSONObject("dealer")?.let {
-                            AppState.setDealer(this, it.optString("name"), it.optString("phone"), it.optString("email"), it.optString("website"))
+                            AppState.setDealer(this, it.optString("name"), it.optString("phone"), it.optString("email"), it.optString("website"), it.optString("logo"))
                         }
                         // Turn reachability on/off from the computer
                         if (msg.has("reachable")) {

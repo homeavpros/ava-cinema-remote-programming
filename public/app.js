@@ -403,6 +403,13 @@ $("relayMenuBtn").onclick = () => {
 
 // Dealer Info (in the Options menu)
 let dealerLoaded = false;
+let dealerLogo = ""; // base64 data URL, or ""
+function setDealerLogo(dataUrl) {
+  dealerLogo = dataUrl || "";
+  const img = $("dealerLogoPreview");
+  if (dealerLogo) { img.src = dealerLogo; img.hidden = false; $("dealerLogoRemove").hidden = false; }
+  else { img.removeAttribute("src"); img.hidden = true; $("dealerLogoRemove").hidden = true; }
+}
 async function loadDealer() {
   try {
     const d = await api("/api/dealer");
@@ -410,11 +417,46 @@ async function loadDealer() {
     $("dealerPhone").value = d.phone || "";
     $("dealerEmail").value = d.email || "";
     $("dealerWebsite").value = d.website || "";
-    const has = (d.name || d.phone || d.email || d.website);
+    setDealerLogo(d.logo || "");
+    const has = (d.name || d.phone || d.email || d.website || d.logo);
     $("dealerSaveBtn").textContent = has ? "Update" : "Save";
     dealerLoaded = true;
   } catch {}
 }
+// Shrink a chosen image to a small logo (max 220px) and keep it compact.
+function fileToLogo(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const max = 220;
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      let out = c.toDataURL("image/png");
+      if (out.length > 300000) out = c.toDataURL("image/jpeg", 0.85);
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Couldn't read that image.")); };
+    img.src = url;
+  });
+}
+$("dealerLogoInput").onchange = async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const msg = $("dealerMsg");
+  try {
+    setDealerLogo(await fileToLogo(file));
+    msg.className = "menuMsg";
+    msg.textContent = "Logo ready — click Save to apply.";
+  } catch (err) { msg.className = "menuMsg error"; msg.textContent = err.message; }
+};
+$("dealerLogoRemove").onclick = () => { setDealerLogo(""); const m = $("dealerMsg"); m.className = "menuMsg"; m.textContent = "Logo removed — click Save to apply."; };
 $("dealerMenuBtn").onclick = () => {
   const panel = $("dealerPanel");
   panel.hidden = !panel.hidden;
@@ -429,14 +471,16 @@ $("dealerForm").onsubmit = async (e) => {
     phone: $("dealerPhone").value.trim(),
     email: $("dealerEmail").value.trim(),
     website: $("dealerWebsite").value.trim(),
+    logo: dealerLogo,
   };
   btn.disabled = true;
   msg.className = "menuMsg";
   msg.textContent = "Saving…";
   try {
     const r = await api("/api/dealer", info);
+    setDealerLogo(r.logo || ""); // reflect what the server accepted
     msg.className = "menuMsg ok";
-    const has = (info.name || info.phone || info.email || info.website);
+    const has = (info.name || info.phone || info.email || info.website || r.logo);
     msg.textContent = has
       ? (r.pushed ? `Saved. Sent to ${r.pushed} online remote${r.pushed === 1 ? "" : "s"}.` : "Saved. It'll appear on each remote when it's online.")
       : "Cleared. It won't show on remotes.";

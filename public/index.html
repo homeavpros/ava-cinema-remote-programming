@@ -59,6 +59,12 @@
             <input id="dealerPhone" placeholder="Phone number" autocomplete="off" inputmode="tel" aria-label="Phone number" maxlength="40">
             <input id="dealerEmail" placeholder="Email" autocomplete="off" inputmode="email" aria-label="Email" maxlength="120">
             <input id="dealerWebsite" placeholder="Website" autocomplete="off" inputmode="url" aria-label="Website" maxlength="120">
+            <div class="dealerLogoRow">
+              <img id="dealerLogoPreview" class="dealerLogoPreview" alt="Logo preview" hidden>
+              <label class="btn secondary small" for="dealerLogoInput">Choose logo</label>
+              <input type="file" id="dealerLogoInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+              <button type="button" id="dealerLogoRemove" class="btn secondary small" hidden>Remove</button>
+            </div>
             <button type="submit" id="dealerSaveBtn" class="btn secondary small menuWide">Save</button>
           </form>
           <p id="dealerMsg" class="menuMsg" role="status"></p>

@@ -457,10 +457,10 @@ function dealerFile() { return tsFile("dealer-info.json"); }
 function loadDealer() {
   try {
     const d = JSON.parse(readFileSync(dealerFile(), "utf8"));
-    return { name: String(d.name || ""), phone: String(d.phone || ""), email: String(d.email || ""), website: String(d.website || "") };
-  } catch { return { name: "", phone: "", email: "", website: "" }; }
+    return { name: String(d.name || ""), phone: String(d.phone || ""), email: String(d.email || ""), website: String(d.website || ""), logo: String(d.logo || "") };
+  } catch { return { name: "", phone: "", email: "", website: "", logo: "" }; }
 }
-function dealerHasInfo(d) { return !!(d && (d.name || d.phone || d.email || d.website)); }
+function dealerHasInfo(d) { return !!(d && (d.name || d.phone || d.email || d.website || d.logo)); }
 function tsFile(name) {
   const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
   return path.join(dir, electron?.app ? name : ".ava-" + name);
@@ -1261,11 +1261,11 @@ const STATIC = {
   "/ava-bg.webp": ["ava-bg.webp", "image/webp"],
 };
 
-async function readBody(req) {
+async function readBody(req, maxLen = 10000) {
   let data = "";
   for await (const chunk of req) {
     data += chunk;
-    if (data.length > 10000) throw new Error("Request too large");
+    if (data.length > maxLen) throw new Error("Request too large");
   }
   return data ? JSON.parse(data) : {};
 }
@@ -1307,12 +1307,15 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && url.pathname === "/api/dealer") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
-      const b = await readBody(req);
+      const b = await readBody(req, 600000); // allows a small base64 logo
+      const rawLogo = String(b.logo || "").trim();
+      const logo = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(rawLogo) && rawLogo.length <= 400000 ? rawLogo : "";
       const info = {
         name: String(b.name || "").trim().slice(0, 80),
         phone: String(b.phone || "").trim().slice(0, 40),
         email: String(b.email || "").trim().slice(0, 120),
         website: String(b.website || "").trim().slice(0, 120),
+        logo,
       };
       await writeFile(dealerFile(), JSON.stringify(info, null, 2));
       let pushed = 0;

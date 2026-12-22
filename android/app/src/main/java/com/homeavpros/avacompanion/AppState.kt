@@ -81,15 +81,18 @@ object AppState {
     fun dealerPhone(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerPhone", "") ?: ""
     fun dealerEmail(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerEmail", "") ?: ""
     fun dealerWebsite(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerWebsite", "") ?: ""
+    /** The dealer's logo as a base64 data URL (or ""). Shown left of the details on the main page. */
+    fun dealerLogo(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerLogo", "") ?: ""
     fun hasDealer(ctx: Context) = dealerName(ctx).isNotEmpty() || dealerPhone(ctx).isNotEmpty() ||
-        dealerEmail(ctx).isNotEmpty() || dealerWebsite(ctx).isNotEmpty()
+        dealerEmail(ctx).isNotEmpty() || dealerWebsite(ctx).isNotEmpty() || dealerLogo(ctx).isNotEmpty()
 
-    fun setDealer(ctx: Context, name: String, phone: String, email: String, website: String) {
+    fun setDealer(ctx: Context, name: String, phone: String, email: String, website: String, logo: String) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("dealerName", name.trim().take(80))
             .putString("dealerPhone", phone.trim().take(40))
             .putString("dealerEmail", email.trim().take(120))
             .putString("dealerWebsite", website.trim().take(120))
+            .putString("dealerLogo", logo.take(400_000))
             .apply()
     }
 

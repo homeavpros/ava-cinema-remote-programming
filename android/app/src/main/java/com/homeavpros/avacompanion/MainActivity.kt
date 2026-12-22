@@ -6,9 +6,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.util.Base64
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
@@ -21,6 +24,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -64,6 +68,7 @@ class MainActivity : Activity() {
     private lateinit var dealerPhoneText: TextView
     private lateinit var dealerEmailText: TextView
     private lateinit var dealerWebsiteText: TextView
+    private lateinit var dealerLogo: ImageView
     private lateinit var keyboardMenuButton: Button
     private lateinit var reachableMenuButton: Button
     private lateinit var batteryToneMenuButton: Button
@@ -155,14 +160,31 @@ class MainActivity : Activity() {
         // Your installer (dealer) — shown only when the desktop app has sent contact info
         val cardDealer = card()
         cardDealer.addView(label("Your Installer", 16f, cText, bold = true))
-        dealerNameText = label("", 15f, cText).apply { setPadding(0, dp(6), 0, 0) }
+        val dealerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        dealerLogo = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(64), dp(64)).apply { rightMargin = dp(14) }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+        }
+        dealerRow.addView(dealerLogo)
+        val infoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        dealerNameText = label("", 15f, cText)
         dealerPhoneText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
         dealerEmailText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
         dealerWebsiteText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
-        cardDealer.addView(dealerNameText)
-        cardDealer.addView(dealerPhoneText)
-        cardDealer.addView(dealerEmailText)
-        cardDealer.addView(dealerWebsiteText)
+        infoCol.addView(dealerNameText)
+        infoCol.addView(dealerPhoneText)
+        infoCol.addView(dealerEmailText)
+        infoCol.addView(dealerWebsiteText)
+        dealerRow.addView(infoCol)
+        cardDealer.addView(dealerRow)
         dealerCard = cardDealer
         column.addView(cardDealer)
 
@@ -469,6 +491,15 @@ class MainActivity : Activity() {
     }
     override fun onPause() { super.onPause(); AppState.appOpen = false; handler.removeCallbacks(ticker) }
 
+    private fun decodeLogo(dataUrl: String): Bitmap? {
+        if (dataUrl.isEmpty()) return null
+        return try {
+            val b64 = dataUrl.substringAfter(",", dataUrl)
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) { null }
+    }
+
     private fun refresh() {
         val accessOn = isAccessibilityOn()
         accessMenuButton.text = "Allow control (once)   ·   " + (if (accessOn) "On" else "Off")
@@ -505,6 +536,9 @@ class MainActivity : Activity() {
             dealerPhoneText.text = p; dealerPhoneText.visibility = if (p.isNotEmpty()) View.VISIBLE else View.GONE
             dealerEmailText.text = e; dealerEmailText.visibility = if (e.isNotEmpty()) View.VISIBLE else View.GONE
             dealerWebsiteText.text = w; dealerWebsiteText.visibility = if (w.isNotEmpty()) View.VISIBLE else View.GONE
+            val bmp = decodeLogo(AppState.dealerLogo(this))
+            if (bmp != null) { dealerLogo.setImageBitmap(bmp); dealerLogo.visibility = View.VISIBLE }
+            else { dealerLogo.setImageDrawable(null); dealerLogo.visibility = View.GONE }
         }
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 

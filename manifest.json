@@ -1,13 +1,13 @@
 {
-  "version": "3.32.0",
+  "version": "3.33.0",
   "minShell": "2.2.0",
-  "notes": "Dealer Info: add Website field",
+  "notes": "Dealer Info: upload a logo, shown left of the details on the remote",
   "files": {
-    "server.js": "f957d7eb5be3877e29b3c20c29f674d21c183d1c09c05262c0ebf6de63da2c50",
-    "package.json": "39fe0c85716939ab76bf01eb598506c9d15e716929c0c5d7331f86d0c84dfc8d",
-    "public/app.js": "ac0f953164eab564ace315694e6823388bb928111f4ed7f9f64637262e0f1643",
+    "server.js": "998f5ff0516aac7561c0c0a9dab923ac466a9b42652975d87dafe43ad0eb99f2",
+    "package.json": "0922d41c37b6da375a5cb4467aaa5aa9026b0e79848234a283aa26369494f10a",
+    "public/app.js": "bc4b36310fbab9e719909afa4bb3baba1f936ec1b0bfdd8c199e3db18b3e0362",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "eafb7a0fe80873760a5acd382e93ce3a1241ee13752a786e583678d2a93b8a09",
-    "public/style.css": "9fc24df855b0abe59b37f41ea05b3937fcd112faa6db53b755eec41360d823a8"
+    "public/index.html": "2a7829e3e97e44eb1298383fae4d2d9090e8343ffb68a845bc7376c3a78746fe",
+    "public/style.css": "e1eef0d031f40d5b2c1b3216ee41d9b503e0ac73ecc30e5326f647d4eaa2232b"
   }
 }
