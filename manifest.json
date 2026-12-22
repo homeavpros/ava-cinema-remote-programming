@@ -1,13 +1,13 @@
 {
-  "version": "3.20.0",
+  "version": "3.21.0",
   "minShell": "2.2.0",
-  "notes": "Scrolling connection type; remote rows back to compact width",
+  "notes": "Tidy the app description wording",
   "files": {
     "server.js": "fe4d6e06100173ba886879a5bfaed321d93ab31af8145897c1078fd9d331cca9",
-    "package.json": "eac2d3161077bfc169a23d740cc92af0d0473d7faafe5e36e9e915ccef19808b",
+    "package.json": "18477cbfc40705cc14b7f94fe681b2dd15728685d67a2c31a7c9ad875f6d8047",
     "public/app.js": "3260aa9e1f42ebcdf0ba217c7634efc8d0718915ccd14d34197ff6cb0fb42f8f",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "db60327efd12e38223cc70d66c0587e211dd3760463b60e6e9cb3b5d0e831981",
+    "public/index.html": "0e09f665014e3195a3f033857fe62248383aa6c7be8e3ac3b483faab51b30623",
     "public/style.css": "f8386b75630db6ed7ff8af7fdf9e9409d66af159da63638818a48b6a8e30e10d"
   }
 }
