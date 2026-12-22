@@ -135,18 +135,59 @@ object Updater {
 
     // True after a silent install was refused (e.g. by the device's verifier), so we retry with a prompt.
     @Volatile private var plainInstall = false
+    // Guards against a committed session that never reports back (some devices' verifiers hang on a
+    // "quiet" store-style install): if no callback arrives we abandon it and fall back to a prompt.
+    @Volatile private var pendingSessionId = -1
+    @Volatile private var watchdogCtx: Context? = null
+    @Volatile private var watchdogToken = 0
+    private const val INSTALL_TIMEOUT_MS = 25_000L
+    private const val USER_ACTION_TIMEOUT_MS = 120_000L
+
+    private fun armWatchdog(app: Context, delay: Long) {
+        watchdogCtx = app
+        val myToken = ++watchdogToken
+        main.postDelayed({ if (myToken == watchdogToken && state == State.INSTALLING) onInstallStall() }, delay)
+    }
+    private fun cancelWatchdog() { watchdogToken++ }
+
+    private fun onInstallStall() {
+        if (state != State.INSTALLING) return
+        val app = watchdogCtx ?: return
+        try { app.packageManager.packageInstaller.abandonSession(pendingSessionId) } catch (_: Exception) {}
+        if (!plainInstall) {
+            // The quiet attempt never answered — remember that, and retry with the confirmed installer.
+            setQuietDisabled(app)
+            plainInstall = true
+            state = State.AVAILABLE
+            message = null
+            install(app)
+        } else {
+            state = State.FAILED
+            message = "Update didn't finish. Tap Check for updates to try again."
+        }
+    }
+
+    // Some devices' verifiers hang or refuse the "quiet" store-style install. Once we see that,
+    // skip straight to the confirmed installer on later updates so they don't stall.
+    private fun quietDisabled(ctx: Context) =
+        ctx.getSharedPreferences("companion", Context.MODE_PRIVATE).getBoolean("quietInstallFails", false)
+    private fun setQuietDisabled(ctx: Context) {
+        ctx.getSharedPreferences("companion", Context.MODE_PRIVATE).edit().putBoolean("quietInstallFails", true).apply()
+    }
 
     /** Download the APK and hand it to Android's installer. */
     fun install(ctx: Context) {
         if (state == State.DOWNLOADING || state == State.INSTALLING) return
         val app = ctx.applicationContext
         state = State.DOWNLOADING
-        val usePlain = plainInstall
+        val usePlain = plainInstall || quietDisabled(app)
         thread(name = "update-install") {
             try {
                 val apk = File(app.cacheDir, "update.apk")
                 httpDownload(BASE + "ava-remote-companion.apk?v=$availableCode", apk)
                 state = State.INSTALLING
+                // Arm before committing so a never-returning verifier can't leave us stuck.
+                armWatchdog(app, INSTALL_TIMEOUT_MS)
 
                 val installer = app.packageManager.packageInstaller
                 val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -158,6 +199,7 @@ object Updater {
                     if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }
                 val sessionId = installer.createSession(params)
+                pendingSessionId = sessionId
                 installer.openSession(sessionId).use { session ->
                     session.openWrite("base.apk", 0, apk.length()).use { out ->
                         apk.inputStream().use { it.copyTo(out) }
@@ -168,6 +210,7 @@ object Updater {
                     session.commit(pi.intentSender)
                 }
             } catch (e: Exception) {
+                cancelWatchdog()
                 state = State.FAILED
                 message = "Update failed (${e.message})"
             }
@@ -203,10 +246,13 @@ object Updater {
     }
 
     internal fun onInstallResult(ctx: Context, status: Int, msg: String?, confirm: Intent?) {
+        cancelWatchdog()   // a result arrived; stop the no-callback watchdog
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 // Android wants the user to confirm this update
-                confirm?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                confirm?.let { try { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} }
+                // Recover the UI if the user never acts on the confirm dialog.
+                armWatchdog(ctx.applicationContext, USER_ACTION_TIMEOUT_MS)
             }
             PackageInstaller.STATUS_SUCCESS -> { state = State.UP_TO_DATE; plainInstall = false }
             else -> {
@@ -215,6 +261,7 @@ object Updater {
                 // installer the user confirms, which gets past that on most remotes.
                 val m = msg ?: "status $status"
                 if (!plainInstall) {
+                    setQuietDisabled(ctx.applicationContext)
                     plainInstall = true
                     state = State.AVAILABLE
                     message = null
