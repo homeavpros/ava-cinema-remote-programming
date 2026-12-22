@@ -47,4 +47,6 @@ android {
 dependencies {
     // WebSocket client for the relay ("away from home")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // QR encoding for the "Save your Installer" contact code (pure Java, no AndroidX)
+    implementation("com.google.zxing:core:3.5.3")
 }

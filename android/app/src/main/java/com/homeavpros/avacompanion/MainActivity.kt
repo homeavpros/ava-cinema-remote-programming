@@ -69,6 +69,9 @@ class MainActivity : Activity() {
     private lateinit var dealerEmailText: TextView
     private lateinit var dealerWebsiteText: TextView
     private lateinit var dealerLogo: ImageView
+    private lateinit var qrCard: View
+    private lateinit var qrImage: ImageView
+    private var lastQrVcard: String = ""
     private lateinit var keyboardMenuButton: Button
     private lateinit var reachableMenuButton: Button
     private lateinit var batteryToneMenuButton: Button
@@ -278,6 +281,21 @@ class MainActivity : Activity() {
         screensText = label("", 13f, muted).apply { setPadding(0, dp(4), 0, 0); setTextIsSelectable(true) }
         card5.addView(screensText)
         odds.addView(card5)
+
+        // Save your Installer — a QR the customer scans to save the dealer as a contact
+        val cardQr = card()
+        cardQr.addView(label("Save your Installer", 16f, cText, bold = true))
+        cardQr.addView(label("Save to your contacts", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        qrImage = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(180), dp(180)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.WHITE)
+            val pad = dp(10); setPadding(pad, pad, pad, pad)
+        }
+        cardQr.addView(qrImage)
+        cardQr.addView(label("Scan with your phone's camera to add your installer's contact.", 12f, muted).apply { setPadding(0, dp(10), 0, 0) })
+        qrCard = cardQr
+        odds.addView(cardQr)
 
         pages["odds"] = scroll(odds)
 
@@ -539,6 +557,19 @@ class MainActivity : Activity() {
             val bmp = decodeLogo(AppState.dealerLogo(this))
             if (bmp != null) { dealerLogo.setImageBitmap(bmp); dealerLogo.visibility = View.VISIBLE }
             else { dealerLogo.setImageDrawable(null); dealerLogo.visibility = View.GONE }
+        }
+        // "Save your Installer" QR — only when there's contact info to share
+        val vcard = DealerQr.vcard(this)
+        if (vcard.isNotEmpty()) {
+            qrCard.visibility = View.VISIBLE
+            if (vcard != lastQrVcard) {
+                lastQrVcard = vcard
+                qrImage.setImageBitmap(DealerQr.bitmap(vcard, 512))
+            }
+        } else {
+            qrCard.visibility = View.GONE
+            lastQrVcard = ""
+            qrImage.setImageDrawable(null)
         }
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 
