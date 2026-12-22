@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — AVA Remote Companion</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; background: #0b0c0f; color: #e9eaee; font: 16px/1.65 -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 48px 22px 80px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    h2 { font-size: 19px; margin: 34px 0 8px; }
+    .meta { color: #a4a8b3; font-size: 14px; margin-bottom: 8px; }
+    p, li { color: #d7d9e0; }
+    a { color: #8ea2ff; }
+    ul { padding-left: 20px; }
+    li { margin: 4px 0; }
+    .note { color: #a4a8b3; font-size: 14px; border-top: 1px solid #23252b; margin-top: 40px; padding-top: 16px; }
+    code { background: #16181d; padding: 1px 5px; border-radius: 5px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Privacy Policy — AVA Remote Companion</h1>
+    <p class="meta">Published by Home AV Pros · Last updated: December 21, 2026</p>
+    <p>This policy explains what the AVA Remote Companion app ("the app") does with information when it runs on an AVA Cinema Remote or other Android device. The app lets a support agent or technician view and control the remote to help set it up and program it, with the user's on-device consent. Home AV Pros ("we", "us") provides the app and the connection relay.</p>
+
+    <h2>Summary</h2>
+    <ul>
+      <li>We do not collect, sell, or share personal information for advertising.</li>
+      <li>The app has no accounts, no sign-in, and no analytics or tracking.</li>
+      <li>Screen images and control actions are sent only to the computer the user pairs with, to provide remote support. We do not store them.</li>
+    </ul>
+
+    <h2>What the app accesses, and why</h2>
+    <ul>
+      <li><strong>Screen contents (screen capture / MediaProjection):</strong> while the user taps "Start" to share, the app captures the device's screen and streams it to the paired computer so the agent can see it. The user grants this each time Android asks.</li>
+      <li><strong>Accessibility service (control):</strong> when the user turns on "Allow control", the app carries out the taps, swipes, scrolls, and text that the agent sends from the computer. It does not act on its own; every action comes from the connected operator. The app does not read, collect, or transmit on-screen content through the accessibility service beyond what is needed to perform those actions and to show the screen the user is already sharing.</li>
+      <li><strong>Pairing PIN and pairing tokens:</strong> stored only on the device, to recognize a computer the user has approved. The user can clear them with "Forget paired computers".</li>
+      <li><strong>Network access, Wi-Fi state, wake lock, foreground service, notifications:</strong> used to connect to the paired computer (on the local network or through the relay), keep the screen awake during a session, run the screen-sharing service, and show its status notification.</li>
+    </ul>
+
+    <h2>How the connection works</h2>
+    <p>On the same network, the device streams directly to the paired computer. Away from home, the stream passes through our relay on Cloudflare so the computer can reach the device. The relay passes the connection's bytes between the two devices and does not store the screen images or control actions. Short-lived "add" codes (used to connect a new computer) are held on the relay for about 15 minutes and then deleted.</p>
+
+    <h2>What we store</h2>
+    <ul>
+      <li><strong>On the device:</strong> the pairing PIN, approved-computer tokens, and app settings. These stay on the device until the user clears them or uninstalls the app.</li>
+      <li><strong>On the relay:</strong> only temporary "add" codes (about 15 minutes). No screen content, no account data.</li>
+      <li><strong>We do not maintain user accounts or profiles, and we do not use third-party analytics or advertising SDKs.</strong></li>
+    </ul>
+
+    <h2>Who can see the screen</h2>
+    <p>Only a computer that the user has paired, by entering the device's Pairing PIN, can view or control the device. A session happens while the user is sharing; the user can stop sharing at any time.</p>
+
+    <h2>Data sharing</h2>
+    <p>We do not sell personal information and do not share it with third parties for their own purposes. The connection is carried by Cloudflare, which processes network traffic to deliver it; see Cloudflare's privacy practices at <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">cloudflare.com/privacypolicy</a>.</p>
+
+    <h2>Children</h2>
+    <p>The app is a support tool and is not directed to children.</p>
+
+    <h2>Security</h2>
+    <p>Access requires the device's Pairing PIN. Repeated wrong PINs temporarily lock pairing. Connections use encrypted transport (HTTPS/WSS) to the relay.</p>
+
+    <h2>Your choices</h2>
+    <ul>
+      <li>Turn off "Allow control" or stop sharing to end remote access at any time.</li>
+      <li>Use "Forget paired computers" to remove saved approvals.</li>
+      <li>Uninstall the app to remove all data it stored on the device.</li>
+    </ul>
+
+    <h2>Changes</h2>
+    <p>We may update this policy; the "Last updated" date above will change accordingly.</p>
+
+    <h2>Contact</h2>
+    <p>Questions about this policy: <a href="mailto:sales@homeavpros.com">sales@homeavpros.com</a>.</p>
+
+    <p class="note">This policy is provided by Home AV Pros for the AVA Remote Companion app. "AVA" and "AVA Cinema" are referenced for compatibility only; this app is not affiliated with or endorsed by AVA.</p>
+  </div>
+</body>
+</html>
