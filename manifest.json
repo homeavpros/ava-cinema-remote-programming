@@ -1,13 +1,13 @@
 {
-  "version": "3.24.0",
+  "version": "3.25.0",
   "minShell": "2.2.0",
-  "notes": "Add a color-dot key at the bottom of the app",
+  "notes": "New app icon that resembles the AVA remote",
   "files": {
     "server.js": "6054e86eaa247af0fad7ba3a38f9cdd106f0b13ea4331ad15e496fbd6396a5f9",
-    "package.json": "617b5a6258e5ba150e526948e555d53a49c2e178755c0037e6b063eff109b040",
+    "package.json": "12568c726278e8880b6a0fcdf4d5531a8b701c0f29b6acadf3e452b3e0187b39",
     "public/app.js": "1120f54154e2d721bc33e8b9e3c1ce2b6a3b9ff7d54754918ae9dd236e8e85e9",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "7cb7e6e794979e4b5cccf79fc4fc4205f938af88fcbaa3a6ece83b4f0777ca4a",
+    "public/index.html": "bf665b9bf5b31ec9f34f66e69a9d263822007c35df759e6fa8a301d673baa8b0",
     "public/style.css": "b9685003a167c81eb80b732281da8d9aafead099a5c13b28e88c12e231ce436c"
   }
 }
