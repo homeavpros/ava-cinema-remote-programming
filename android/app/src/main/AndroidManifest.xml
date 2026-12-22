@@ -57,6 +57,14 @@
         </receiver>
 
         <receiver
+            android:name=".BatteryReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.POWER_CONNECTED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".UpdateReceiver"
             android:exported="false" />
 

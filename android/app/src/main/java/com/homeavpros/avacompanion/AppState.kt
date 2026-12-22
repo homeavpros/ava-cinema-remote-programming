@@ -54,6 +54,28 @@ object AppState {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("alwaysReachable", on).apply()
     }
 
+    /** Beep every few minutes when the battery is at/below 10% and not charging, so a
+     *  dealer-installed remote gets plugged back in before it dies. Default on. */
+    fun batteryTone(ctx: Context) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("batteryTone", true)
+
+    fun setBatteryTone(ctx: Context, on: Boolean) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("batteryTone", on).apply()
+    }
+
+    /** The user can mute the low-battery tone for 4 hours from the on-screen popup. */
+    fun batteryMuteUntil(ctx: Context) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("batteryMuteUntil", 0L)
+
+    fun muteBatteryTone(ctx: Context, hours: Int = 4) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong("batteryMuteUntil", System.currentTimeMillis() + hours * 3_600_000L).apply()
+    }
+
+    fun clearBatteryMute(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("batteryMuteUntil").apply()
+    }
+
     fun newPin(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("pin").apply()
     }

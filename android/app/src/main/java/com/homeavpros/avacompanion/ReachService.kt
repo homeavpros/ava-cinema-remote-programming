@@ -136,6 +136,7 @@ class ReachService : Service() {
                             .put("displays", org.json.JSONArray().put(JSONObject().put("id", 0)))
                             .put("room", RelayClient.room(this))
                             .put("reachable", AppState.alwaysReachable(this))
+                            .put("batteryTone", AppState.batteryTone(this))
                             .put("sharing", AppState.sharing)
                             .put("appOpen", AppState.appOpen))
                     }
@@ -148,6 +149,11 @@ class ReachService : Service() {
                         if (pin.isNotEmpty() && pin == AppState.pin(this) && !AppState.isTrusted(this, token)) newToken = AppState.trustNewComputer(this)
                         val relay = msg.optString("relay")
                         if (relay.isNotEmpty()) RelayClient.setRelayUrl(this, relay)
+                        // Turn the "10% Battery tone" on/off from the computer
+                        if (msg.has("batteryTone")) {
+                            AppState.setBatteryTone(this, msg.optBoolean("batteryTone", true))
+                            if (AppState.batteryTone(this)) BatteryGuard.start(this) else BatteryGuard.cancel(this)
+                        }
                         // Turn reachability on/off from the computer
                         if (msg.has("reachable")) {
                             val on = msg.optBoolean("reachable", true)

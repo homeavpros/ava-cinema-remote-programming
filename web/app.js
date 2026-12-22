@@ -104,7 +104,7 @@ function probeInfo(room, timeoutMs = 12000) {
     const c = openRelay(room, {
       onJson(m) {
         if (m.type === "hello") c.sendJson({ type: "info" });
-        else if (m.type === "info") fin(() => resolve({ id: m.id, name: m.name, displays: m.displays, reachable: m.reachable }));
+        else if (m.type === "info") fin(() => resolve({ id: m.id, name: m.name, displays: m.displays, reachable: m.reachable, batteryTone: m.batteryTone }));
       },
       onClose(e) { fin(() => reject(new Error(e && (e.code === 4404 || e.code === 4408) ? "The remote isn't connected to the relay. Make sure the companion app is sharing." : "Couldn't reach the remote."))); },
       onError() { fin(() => reject(new Error("Couldn't reach the relay."))); },
@@ -134,7 +134,7 @@ function probeStatus(room, timeoutMs = 7000) {
     const c = openRelay(room, {
       onJson(m) {
         if (m.type === "hello") c.sendJson({ type: "info" });
-        else if (m.type === "info") fin({ live: true, sharing: m.sharing === true, appOpen: m.appOpen === true, reachable: m.reachable !== false });
+        else if (m.type === "info") fin({ live: true, sharing: m.sharing === true, appOpen: m.appOpen === true, reachable: m.reachable !== false, batteryTone: m.batteryTone !== false });
       },
       onClose() { fin({ live: false }); },
       onError() { fin({ live: false }); },
@@ -165,6 +165,7 @@ async function addByCode(code) {
     displays: normDisplays(info.displays),
     token: (remotes[room] && remotes[room].token) || "",
     reachable: info.reachable !== false,
+    batteryTone: info.batteryTone !== false,
   };
   saveRemotes(remotes);
   return remotes[room];
@@ -193,7 +194,7 @@ function remoteRowOnline(rem, status) {
   sub.textContent = s.sharing ? "Online through the relay" : "App open · not sharing";
   text.append(name, sub);
 
-  const dd = dealerOptionsWeb(rem.room, rem.reachable);
+  const dd = dealerOptionsWeb(rem.room, rem.reachable, rem.batteryTone);
 
   const btn = document.createElement("button");
   btn.className = "btn primary";
@@ -203,8 +204,8 @@ function remoteRowOnline(rem, status) {
   return li;
 }
 
-// A "Dealer Options" dropdown (Tone + Reachable toggle) for a companion remote (browser).
-function dealerOptionsWeb(room, reachableOn) {
+// A "Dealer Options" dropdown (Lost Remote Tone + 10% Battery tone + Reachable) for a companion remote (browser).
+function dealerOptionsWeb(room, reachableOn, batteryOn) {
   const dd = document.createElement("div");
   dd.className = "dropdown";
   const ddBtn = document.createElement("button");
@@ -216,7 +217,7 @@ function dealerOptionsWeb(room, reachableOn) {
 
   const tone = document.createElement("button");
   tone.className = "ddItem";
-  tone.textContent = "Tone";
+  tone.textContent = "Lost Remote Tone";
   tone.title = "Play a locate beep on this remote";
   tone.onclick = async (e) => {
     e.stopPropagation();
@@ -226,6 +227,27 @@ function dealerOptionsWeb(room, reachableOn) {
     try { await sendToneWeb(room); }
     catch (e) { const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message; }
     finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
+  };
+
+  const batt = document.createElement("button");
+  batt.className = "ddItem";
+  const bon = batteryOn !== false;
+  batt.textContent = bon ? "10% Battery tone: On" : "10% Battery tone: Off";
+  batt.title = bon
+    ? "This remote beeps every 5 minutes at or below 10% battery (unless charging). Click to turn off."
+    : "Turn on to have this remote beep when its battery drops to 10% or lower.";
+  batt.onclick = async (e) => {
+    e.stopPropagation();
+    batt.disabled = true;
+    batt.textContent = "Saving…";
+    try {
+      await sendBatteryToneWeb(room, !bon);
+      const rs = loadRemotes(); if (rs[room]) { rs[room].batteryTone = !bon; saveRemotes(rs); }
+      renderRemotes();
+    } catch (e) {
+      const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message;
+      batt.textContent = bon ? "10% Battery tone: On" : "10% Battery tone: Off"; batt.disabled = false;
+    }
   };
 
   const reach = document.createElement("button");
@@ -249,7 +271,7 @@ function dealerOptionsWeb(room, reachableOn) {
     }
   };
 
-  menu.append(tone, reach);
+  menu.append(tone, batt, reach);
   dd.append(ddBtn, menu);
   ddBtn.onclick = (e) => {
     e.stopPropagation();
@@ -303,6 +325,25 @@ function sendReachableWeb(room, on) {
   });
 }
 
+function sendBatteryToneWeb(room, on) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const token = (loadRemotes()[room] || {}).token || "";
+    const t = setTimeout(() => fin(false, new Error("The remote didn't respond.")), 12000);
+    const c = openRelay(room, {
+      onJson(m) {
+        if (m.type === "hello") c.sendJson({ type: "auth", token, display: -1, batteryTone: !!on });
+        else if (m.type === "configured" || m.type === "toned") fin(true);
+        else if (m.type === "token") { const rs = loadRemotes(); if (rs[room]) { rs[room].token = m.token; saveRemotes(rs); } }
+        else if (m.type === "authfail") fin(false, new Error("Not paired yet. Open it once and enter the PIN, then try again."));
+      },
+      onClose() { fin(false, new Error("The remote isn't online.")); },
+      onError() { fin(false, new Error("Couldn't reach the relay.")); },
+    });
+    function fin(ok, err) { if (done) return; done = true; clearTimeout(t); c.close(); ok ? resolve() : reject(err); }
+  });
+}
+
 function renderRemotes() {
   const remotes = Object.values(loadRemotes());
   const online = $("deviceList");
@@ -337,7 +378,7 @@ function renderRemotes() {
     addr.className = "addr";
     addr.textContent = reachable ? `${r.name} · reachable` : r.name;
     li.append(dot, addr);
-    if (reachable) li.append(dealerOptionsWeb(r.room, r.reachable));
+    if (reachable) li.append(dealerOptionsWeb(r.room, r.reachable, r.batteryTone));
     const rm = document.createElement("button");
     rm.className = "btn secondary small removeRemote";
     rm.textContent = "Remove";
@@ -368,6 +409,16 @@ async function refreshRemotes(manual = false) {
   try {
     const rooms = Object.keys(loadRemotes());
     await Promise.all(rooms.map(async (room) => { statusState[room] = await probeStatus(room); }));
+    // Keep the stored reachable / battery-tone flags current for the Dealer Options menu.
+    const rs = loadRemotes(); let changed = false;
+    for (const room of rooms) {
+      const st = statusState[room];
+      if (st && st.live && rs[room]) {
+        if (rs[room].reachable !== st.reachable) { rs[room].reachable = st.reachable; changed = true; }
+        if (rs[room].batteryTone !== st.batteryTone) { rs[room].batteryTone = st.batteryTone; changed = true; }
+      }
+    }
+    if (changed) saveRemotes(rs);
     renderRemotes();
   } finally {
     probing = false;

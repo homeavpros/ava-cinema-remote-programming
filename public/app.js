@@ -86,7 +86,7 @@ function deviceRow(d) {
   text.append(name, sub);
   li.append(icon, text);
   if (ready) {
-    if (d.kind === "companion") li.append(dealerOptions(d.serial, d.reachable));
+    if (d.kind === "companion") li.append(dealerOptions(d.serial, d.reachable, d.batteryTone));
     const btn = document.createElement("button");
     btn.className = "btn primary";
     btn.textContent = "Open";
@@ -96,8 +96,8 @@ function deviceRow(d) {
   return li;
 }
 
-// A "Dealer Options" dropdown (Tone + Reachable toggle) for a companion remote.
-function dealerOptions(serial, reachableOn) {
+// A "Dealer Options" dropdown (Lost Remote Tone + 10% Battery tone + Reachable toggle).
+function dealerOptions(serial, reachableOn, batteryOn) {
   const dd = document.createElement("div");
   dd.className = "dropdown";
   const ddBtn = document.createElement("button");
@@ -109,7 +109,7 @@ function dealerOptions(serial, reachableOn) {
 
   const tone = document.createElement("button");
   tone.className = "ddItem";
-  tone.textContent = "Tone";
+  tone.textContent = "Lost Remote Tone";
   tone.title = "Play a locate beep on this remote";
   tone.onclick = async (e) => {
     e.stopPropagation();
@@ -119,6 +119,27 @@ function dealerOptions(serial, reachableOn) {
     try { await api("/api/relay/tone", { serial }); }
     catch (e) { setMsg(e.message, "error"); }
     finally { setTimeout(() => { tone.disabled = false; tone.textContent = was; }, 1500); }
+  };
+
+  const batt = document.createElement("button");
+  batt.className = "ddItem";
+  const bon = batteryOn !== false;
+  batt.textContent = bon ? "10% Battery tone: On" : "10% Battery tone: Off";
+  batt.title = bon
+    ? "This remote beeps every 5 minutes at or below 10% battery (unless charging). Click to turn off."
+    : "Turn on to have this remote beep when its battery drops to 10% or lower.";
+  batt.onclick = async (e) => {
+    e.stopPropagation();
+    batt.disabled = true;
+    batt.textContent = "Saving…";
+    try {
+      await api("/api/relay/batteryTone", { serial, on: !bon });
+      setTimeout(() => { refreshDevices(); refreshRelay(); }, 600);
+    } catch (e) {
+      setMsg(e.message, "error");
+      batt.textContent = bon ? "10% Battery tone: On" : "10% Battery tone: Off";
+      batt.disabled = false;
+    }
   };
 
   const reach = document.createElement("button");
@@ -142,7 +163,7 @@ function dealerOptions(serial, reachableOn) {
     }
   };
 
-  menu.append(tone, reach);
+  menu.append(tone, batt, reach);
   dd.append(ddBtn, menu);
   ddBtn.onclick = (e) => {
     e.stopPropagation();
@@ -233,7 +254,7 @@ function renderRelay(r) {
     addr.className = "addr";
     addr.textContent = rem.reachable ? `${rem.name} · reachable` : rem.name;
     li.append(dot, addr);
-    if (rem.reachable) li.append(dealerOptions(rem.serial, true));
+    if (rem.reachable) li.append(dealerOptions(rem.serial, true, rem.batteryTone));
     const rm = document.createElement("button");
     rm.className = "btn secondary small removeRemote";
     rm.textContent = "Remove";

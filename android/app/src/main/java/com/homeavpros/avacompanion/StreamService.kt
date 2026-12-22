@@ -286,6 +286,7 @@ class StreamService : Service() {
                         .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
                         .put("room", RelayClient.room(this))
                         .put("reachable", AppState.alwaysReachable(this))
+                        .put("batteryTone", AppState.batteryTone(this))
                         .put("sharing", AppState.sharing)
                         .put("appOpen", AppState.appOpen))
                     continue
@@ -317,6 +318,11 @@ class StreamService : Service() {
                     if (relay.isNotEmpty()) RelayClient.setRelayUrl(this, relay)
                     // A paired computer can turn "always reachable" on or off from afar
                     if (msg.has("reachable")) AppState.setAlwaysReachable(this, msg.optBoolean("reachable", true))
+                    // ...and the "10% Battery tone" on or off
+                    if (msg.has("batteryTone")) {
+                        AppState.setBatteryTone(this, msg.optBoolean("batteryTone", true))
+                        if (AppState.batteryTone(this)) BatteryGuard.start(this) else BatteryGuard.cancel(this)
+                    }
                     val display = msg.optInt("display", 0)
                     if (msg.optBoolean("tone")) {
                         // Play a short locate beep so the dealer can find this remote
@@ -585,6 +591,7 @@ class StreamService : Service() {
                     .put("displays", try { displaysJson() } catch (_: Exception) { org.json.JSONArray() })
                     .put("room", RelayClient.room(this))
                     .put("reachable", AppState.alwaysReachable(this))
+                    .put("batteryTone", AppState.batteryTone(this))
                     .put("sharing", AppState.sharing)
                     .put("appOpen", AppState.appOpen)
                     .toString().toByteArray()

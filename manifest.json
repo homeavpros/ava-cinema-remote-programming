@@ -1,11 +1,11 @@
 {
-  "version": "3.22.0",
+  "version": "3.23.0",
   "minShell": "2.2.0",
-  "notes": "Online Remotes shows app-open/sharing only; green = sharing, amber = open; reachable remotes listed under Dealer Installed",
+  "notes": "Add 10% Battery tone (mute 4h, stops on charge); rename locate to Lost Remote Tone",
   "files": {
-    "server.js": "4758882b67f2cff439eaee37c9cab9286cec053cf6307336d629ec3417807304",
-    "package.json": "cfff3e06acb47b0d53ef1ff12b831be0032acadce91f7533ec8fc7ee9ca693d7",
-    "public/app.js": "3af551f185b935c020faa992dc0b89842e81ab868a002f4f89c504ee5448bd05",
+    "server.js": "6054e86eaa247af0fad7ba3a38f9cdd106f0b13ea4331ad15e496fbd6396a5f9",
+    "package.json": "ad474d5622b6bb5763c5d09d095ecb5f2cf74d7f83f46bde15d588e194b4dd6c",
+    "public/app.js": "1120f54154e2d721bc33e8b9e3c1ce2b6a3b9ff7d54754918ae9dd236e8e85e9",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "0e09f665014e3195a3f033857fe62248383aa6c7be8e3ac3b483faab51b30623",
     "public/style.css": "f8386b75630db6ed7ff8af7fdf9e9409d66af159da63638818a48b6a8e30e10d"

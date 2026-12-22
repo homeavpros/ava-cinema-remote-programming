@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private lateinit var shareAccessHint: TextView
     private lateinit var keyboardMenuButton: Button
     private lateinit var reachableMenuButton: Button
+    private lateinit var batteryToneMenuButton: Button
     private lateinit var updatesMenuButton: Button
 
     private fun column() = LinearLayout(this).apply {
@@ -219,6 +220,17 @@ class MainActivity : Activity() {
         val cardReach = card()
         cardReach.addView(label("When on, this remote stays signed in to the relay in the background so your computer can find it and play a locate tone even when no one has started sharing. Viewing the screen still needs someone to tap Start here. Leave on for installed remotes that stay powered.", 13f, muted))
         odds.addView(cardReach)
+        // 10% Battery tone
+        batteryToneMenuButton = menuButton("10% Battery tone") {
+            val turningOff = AppState.batteryTone(this)
+            AppState.setBatteryTone(this, !turningOff)
+            if (turningOff) BatteryGuard.cancel(this) else BatteryGuard.start(this)
+            refresh()
+        }
+        odds.addView(batteryToneMenuButton)
+        val cardBatt = card()
+        cardBatt.addView(label("When on, this remote beeps every 5 minutes once the battery is at or below 10% and it isn't charging, so it gets plugged in before it dies. A popup lets you mute it for 4 hours; plugging in stops it.", 13f, muted))
+        odds.addView(cardBatt)
         // Screens (helps when the keypad doesn't show on the computer)
         val card5 = card()
         card5.addView(label("Screens", 16f, cText, bold = true))
@@ -417,6 +429,8 @@ class MainActivity : Activity() {
         Updater.check(this, autoInstall = true)
         // Keep the remote reachable in the background when enabled and not already sharing
         ReachService.ensure(this)
+        // Make sure the low-battery watch is scheduled
+        BatteryGuard.start(this)
     }
 
     private fun onUpdateButton() {
@@ -447,6 +461,9 @@ class MainActivity : Activity() {
         val reachable = AppState.alwaysReachable(this)
         reachableMenuButton.text = "Keep reachable for support   ·   " + (if (reachable) "On" else "Off")
         reachableMenuButton.setTextColor(if (reachable) green else muted)
+        val battTone = AppState.batteryTone(this)
+        batteryToneMenuButton.text = "10% Battery tone   ·   " + (if (battTone) "On" else "Off")
+        batteryToneMenuButton.setTextColor(if (battTone) green else muted)
 
         val computer = AppState.connectedComputer
         shareStatus.text = when {
