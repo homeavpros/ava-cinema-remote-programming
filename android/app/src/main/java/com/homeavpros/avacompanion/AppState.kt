@@ -76,6 +76,20 @@ object AppState {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("batteryMuteUntil").apply()
     }
 
+    /** The installing dealer's contact info, pushed from the desktop app, shown on the main page. */
+    fun dealerName(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerName", "") ?: ""
+    fun dealerPhone(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerPhone", "") ?: ""
+    fun dealerEmail(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("dealerEmail", "") ?: ""
+    fun hasDealer(ctx: Context) = dealerName(ctx).isNotEmpty() || dealerPhone(ctx).isNotEmpty() || dealerEmail(ctx).isNotEmpty()
+
+    fun setDealer(ctx: Context, name: String, phone: String, email: String) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("dealerName", name.trim().take(80))
+            .putString("dealerPhone", phone.trim().take(40))
+            .putString("dealerEmail", email.trim().take(120))
+            .apply()
+    }
+
     fun newPin(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("pin").apply()
     }

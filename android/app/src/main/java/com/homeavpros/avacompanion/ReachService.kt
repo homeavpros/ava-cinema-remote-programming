@@ -154,6 +154,10 @@ class ReachService : Service() {
                             AppState.setBatteryTone(this, msg.optBoolean("batteryTone", true))
                             if (AppState.batteryTone(this)) BatteryGuard.start(this) else BatteryGuard.cancel(this)
                         }
+                        // Save the dealer's contact info to show on the main page
+                        msg.optJSONObject("dealer")?.let {
+                            AppState.setDealer(this, it.optString("name"), it.optString("phone"), it.optString("email"))
+                        }
                         // Turn reachability on/off from the computer
                         if (msg.has("reachable")) {
                             val on = msg.optBoolean("reachable", true)

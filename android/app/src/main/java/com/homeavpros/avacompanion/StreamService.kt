@@ -323,6 +323,10 @@ class StreamService : Service() {
                         AppState.setBatteryTone(this, msg.optBoolean("batteryTone", true))
                         if (AppState.batteryTone(this)) BatteryGuard.start(this) else BatteryGuard.cancel(this)
                     }
+                    // ...and the dealer's contact info to show on the main page
+                    msg.optJSONObject("dealer")?.let {
+                        AppState.setDealer(this, it.optString("name"), it.optString("phone"), it.optString("email"))
+                    }
                     val display = msg.optInt("display", 0)
                     if (msg.optBoolean("tone")) {
                         // Play a short locate beep so the dealer can find this remote

@@ -1,13 +1,13 @@
 {
-  "version": "3.30.0",
+  "version": "3.31.0",
   "minShell": "2.2.0",
-  "notes": "Stack the Up/Down scroll arrows vertically in the control bar",
+  "notes": "Add Dealer Info (name, phone, email) that shows on the remote's main screen",
   "files": {
-    "server.js": "2b3967bc906d3a7179bf413cb6619cce5ab51e896e74540c626f245924fefc81",
-    "package.json": "dcc9d4ec173a11e07fac2cc5f1cfeddf5d3dfd966b6cead85d3a68ee7e8b22e7",
-    "public/app.js": "f115cd8ca64ca2e89faa06c40d6b928981597df5eeb385cb2dbc6a7a95854483",
+    "server.js": "a4f554e5d87c87185cfdf9811aba2206005704eb9ecc1067f951b26f27a12491",
+    "package.json": "788d76f7fdc1ed25e25cef884c8f73cab2776cdcfbc6713a01cfc5c22ddc20a6",
+    "public/app.js": "8fc069644054faa6b71142baf6fd3f39d6317e1916c9973101948de86c3877c4",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "24fc8bd830df6f2b8c3cd666d139a0df01e8bcbeddba30c2275efd2ce8156561",
-    "public/style.css": "2da8f010b3aed7033a25ab5ff52f5692adb90ac8961b3346084a15bd85beb116"
+    "public/index.html": "c4f460966bc458e2d8c51d92454d938853a415b28078a6c0061704e008df72f7",
+    "public/style.css": "9fc24df855b0abe59b37f41ea05b3937fcd112faa6db53b755eec41360d823a8"
   }
 }

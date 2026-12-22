@@ -59,6 +59,10 @@ class MainActivity : Activity() {
     private lateinit var bottomBar: LinearLayout
     private lateinit var accessMenuButton: Button
     private lateinit var shareAccessHint: TextView
+    private lateinit var dealerCard: View
+    private lateinit var dealerNameText: TextView
+    private lateinit var dealerPhoneText: TextView
+    private lateinit var dealerEmailText: TextView
     private lateinit var keyboardMenuButton: Button
     private lateinit var reachableMenuButton: Button
     private lateinit var batteryToneMenuButton: Button
@@ -146,6 +150,18 @@ class MainActivity : Activity() {
         }.apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10) })
         card3.addView(label("*Pressing this will disable certain remote services provided by your CI", 12f, amber).apply { setPadding(0, dp(8), 0, 0) })
         column.addView(card3)
+
+        // Your installer (dealer) — shown only when the desktop app has sent contact info
+        val cardDealer = card()
+        cardDealer.addView(label("Your installer", 16f, cText, bold = true))
+        dealerNameText = label("", 15f, cText).apply { setPadding(0, dp(6), 0, 0) }
+        dealerPhoneText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
+        dealerEmailText = label("", 14f, muted).apply { setPadding(0, dp(2), 0, 0); setTextIsSelectable(true) }
+        cardDealer.addView(dealerNameText)
+        cardDealer.addView(dealerPhoneText)
+        cardDealer.addView(dealerEmailText)
+        dealerCard = cardDealer
+        column.addView(cardDealer)
 
         errorText = label("", 13f, amber).apply { setPadding(0, dp(12), 0, 0) }
         column.addView(errorText)
@@ -476,6 +492,15 @@ class MainActivity : Activity() {
         shareStatus.setTextColor(if (AppState.sharing) green else muted)
         shareButton.text = if (AppState.sharing) "Stop" else "Start"
         pinText.text = AppState.pin(this).chunked(3).joinToString(" ")
+
+        val hasDealer = AppState.hasDealer(this)
+        dealerCard.visibility = if (hasDealer) View.VISIBLE else View.GONE
+        if (hasDealer) {
+            val n = AppState.dealerName(this); val p = AppState.dealerPhone(this); val e = AppState.dealerEmail(this)
+            dealerNameText.text = n; dealerNameText.visibility = if (n.isNotEmpty()) View.VISIBLE else View.GONE
+            dealerPhoneText.text = p; dealerPhoneText.visibility = if (p.isNotEmpty()) View.VISIBLE else View.GONE
+            dealerEmailText.text = e; dealerEmailText.visibility = if (e.isNotEmpty()) View.VISIBLE else View.GONE
+        }
         errorText.text = AppState.lastError?.let { "Problem: $it" } ?: ""
 
 

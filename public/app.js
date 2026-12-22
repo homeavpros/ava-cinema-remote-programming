@@ -401,6 +401,52 @@ $("relayMenuBtn").onclick = () => {
   if (!panel.hidden) $("relayInput").focus();
 };
 
+// Dealer Info (in the Options menu)
+let dealerLoaded = false;
+async function loadDealer() {
+  try {
+    const d = await api("/api/dealer");
+    $("dealerName").value = d.name || "";
+    $("dealerPhone").value = d.phone || "";
+    $("dealerEmail").value = d.email || "";
+    const has = (d.name || d.phone || d.email);
+    $("dealerSaveBtn").textContent = has ? "Update" : "Save";
+    dealerLoaded = true;
+  } catch {}
+}
+$("dealerMenuBtn").onclick = () => {
+  const panel = $("dealerPanel");
+  panel.hidden = !panel.hidden;
+  $("dealerMenuBtn").setAttribute("aria-expanded", String(!panel.hidden));
+  if (!panel.hidden) { if (!dealerLoaded) loadDealer(); $("dealerName").focus(); }
+};
+$("dealerForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = $("dealerMsg"), btn = $("dealerSaveBtn");
+  const info = {
+    name: $("dealerName").value.trim(),
+    phone: $("dealerPhone").value.trim(),
+    email: $("dealerEmail").value.trim(),
+  };
+  btn.disabled = true;
+  msg.className = "menuMsg";
+  msg.textContent = "Saving…";
+  try {
+    const r = await api("/api/dealer", info);
+    msg.className = "menuMsg ok";
+    const has = (info.name || info.phone || info.email);
+    msg.textContent = has
+      ? (r.pushed ? `Saved. Sent to ${r.pushed} online remote${r.pushed === 1 ? "" : "s"}.` : "Saved. It'll appear on each remote when it's online.")
+      : "Cleared. It won't show on remotes.";
+    btn.textContent = has ? "Update" : "Save";
+  } catch (err) {
+    msg.className = "menuMsg error";
+    msg.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
 // "Check for updates" (in the Options menu)
 $("checkUpdateBtn").onclick = async () => {
   const btn = $("checkUpdateBtn"), msg = $("checkUpdateMsg");

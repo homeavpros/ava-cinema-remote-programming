@@ -453,6 +453,14 @@ function connectCompanion(target) {
 
 function relaySettingsFile() { return tsFile("relay.json"); }
 function knownRemotesFile() { return tsFile("known-remotes.json"); }
+function dealerFile() { return tsFile("dealer-info.json"); }
+function loadDealer() {
+  try {
+    const d = JSON.parse(readFileSync(dealerFile(), "utf8"));
+    return { name: String(d.name || ""), phone: String(d.phone || ""), email: String(d.email || "") };
+  } catch { return { name: "", phone: "", email: "" }; }
+}
+function dealerHasInfo(d) { return !!(d && (d.name || d.phone || d.email)); }
 function tsFile(name) {
   const dir = electron?.app ? electron.app.getPath("userData") : os.homedir();
   return path.join(dir, electron?.app ? name : ".ava-" + name);
@@ -529,6 +537,45 @@ function sendReachable(serial, on) {
       }
     });
   });
+}
+
+function sendDealer(serial, info) {
+  const id = serial.replace(/^companion:/, "");
+  const comp = liveCompanions().find((c) => "companion:" + c.id === serial);
+  if (!comp) return Promise.reject(new Error("That remote isn't online right now."));
+  return new Promise((resolve, reject) => {
+    let buf = Buffer.alloc(0), done = false;
+    const sock = connectCompanion(comp);
+    const finish = (ok, err) => { if (done) return; done = true; clearTimeout(t); try { sock.destroy(); } catch {} ok ? resolve() : reject(err || new Error("The remote didn't respond.")); };
+    const t = setTimeout(() => finish(false, new Error("The remote didn't respond.")), 12000);
+    sock.on("error", (e) => finish(false, e));
+    sock.on("data", (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      while (buf.length >= 5) {
+        const len = buf.readUInt32BE(1);
+        if (buf.length < 5 + len) break;
+        const type = buf[0];
+        const payload = buf.subarray(5, 5 + len);
+        buf = buf.subarray(5 + len);
+        if (type !== 1) continue;
+        let msg; try { msg = JSON.parse(payload.toString()); } catch { continue; }
+        if (msg.type === "hello") {
+          const body = Buffer.from(JSON.stringify({ type: "auth", token: validToken(id), display: -1, dealer: info }));
+          const head = Buffer.alloc(5); head[0] = 1; head.writeUInt32BE(body.length, 1);
+          sock.write(Buffer.concat([head, body]));
+        } else if (msg.type === "configured" || msg.type === "toned") finish(true);
+        else if (msg.type === "token") saveToken(id, msg.token).catch(() => {});
+        else if (msg.type === "authfail") finish(false, new Error("not paired"));
+      }
+    });
+  });
+}
+async function pushDealerToAll(info) {
+  let pushed = 0;
+  await Promise.all(liveCompanions().map(async (c) => {
+    try { await sendDealer("companion:" + c.id, info); pushed++; } catch {}
+  }));
+  return pushed;
 }
 
 function sendBatteryTone(serial, on) {
@@ -739,7 +786,10 @@ function configureCompanion(c, url, token) {
         if (type !== 1) continue;
         let msg;
         try { msg = JSON.parse(payload.toString()); } catch { continue; }
-        if (msg.type === "hello") send({ type: "auth", token, pin: "", display: -1, relay: url });
+        if (msg.type === "hello") {
+          const d = loadDealer();
+          send({ type: "auth", token, pin: "", display: -1, relay: url, ...(dealerHasInfo(d) ? { dealer: d } : {}) });
+        }
         else if (msg.type === "configured") finish(true);
         else if (msg.type === "authfail") finish(false);
       }
@@ -1250,6 +1300,23 @@ const server = createServer(async (req, res) => {
       const { serial, on } = await readBody(req);
       try { await sendReachable(String(serial || ""), !!on); return sendJson(res, 200, { ok: true, on: !!on }); }
       catch (e) { return sendJson(res, 400, { error: e.message }); }
+    }
+    if (req.method === "GET" && url.pathname === "/api/dealer") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      return sendJson(res, 200, loadDealer());
+    }
+    if (req.method === "POST" && url.pathname === "/api/dealer") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      const b = await readBody(req);
+      const info = {
+        name: String(b.name || "").trim().slice(0, 80),
+        phone: String(b.phone || "").trim().slice(0, 40),
+        email: String(b.email || "").trim().slice(0, 120),
+      };
+      await writeFile(dealerFile(), JSON.stringify(info, null, 2));
+      let pushed = 0;
+      try { pushed = await pushDealerToAll(info); } catch {}
+      return sendJson(res, 200, { ok: true, pushed, ...info });
     }
     if (req.method === "POST" && url.pathname === "/api/relay/batteryTone") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
