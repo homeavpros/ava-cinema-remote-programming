@@ -65,8 +65,6 @@ class MainActivity : Activity() {
     private lateinit var addCodeInput: EditText
     private lateinit var addCodeMsg: TextView
     private lateinit var relayMsg: TextView
-    private lateinit var updateStatus: TextView
-    private lateinit var updateButton: Button
 
     // relay page
     private lateinit var relayInput: EditText
@@ -115,9 +113,6 @@ class MainActivity : Activity() {
         renderRemotes()
         refreshRemotes()
         Updater.check(this)
-        handler.postDelayed(object : Runnable {
-            override fun run() { renderUpdate(); handler.postDelayed(this, 1500) }
-        }, 1500)
     }
 
     override fun onResume() {
@@ -206,10 +201,11 @@ class MainActivity : Activity() {
             text = "⟳"; textSize = 20f; setTextColor(muted); setPadding(dp(10), dp(2), dp(10), dp(2))
             setOnClickListener { refreshRemotes(true) }
         })
-        cornerTools.addView(TextView(this).apply {
-            text = "⚙"; textSize = 18f; setTextColor(muted); setPadding(dp(8), dp(2), 0, dp(2))
-            setOnClickListener { showPage("relay") }
-        })
+        val gear = TextView(this).apply {
+            text = "⚙  Options"; textSize = 14f; setTextColor(muted); setPadding(dp(8), dp(2), 0, dp(2))
+        }
+        gear.setOnClickListener { showOptionsMenu(gear) }
+        cornerTools.addView(gear)
         col.addView(cornerTools)
 
         // Hero: gradient app-icon tile + title + subtitle, centered
@@ -250,34 +246,12 @@ class MainActivity : Activity() {
         add.addView(button("Add remote") { addByCode() })
         col.addView(add)
 
-        // Dealer tools
-        val tools = card()
-        tools.addView(label("Your installer info", 16f, cText, bold = true))
-        tools.addView(label("Set your contact details once, then push them to any remote so its owner can save you and reach you.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
-        tools.addView(button("Edit installer info", primary = false) { loadDealerFields(); showPage("dealer") })
-        col.addView(tools)
-
-        // Dealer Sync
-        val sync = card()
-        sync.addView(label("Dealer Sync", 16f, cText, bold = true))
-        sync.addView(label("Link your apps so they share one remote list. Create a code, then enter it in your other apps (desktop, browser, Android).", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
-        sync.addView(button("Open Dealer Sync", primary = false) { renderSyncPage(); showPage("sync") })
-        col.addView(sync)
-
-        // Updates
-        val upd = card()
-        upd.addView(label("App updates", 16f, cText, bold = true))
-        updateStatus = label("", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
-        upd.addView(updateStatus)
-        updateButton = button("Check for updates", primary = false) {
-            if (Updater.state == Updater.State.AVAILABLE) Updater.install(this) else Updater.check(this, force = true)
-            renderUpdate()
-        }
-        upd.addView(updateButton)
-        col.addView(upd)
-
         // Legend (colour key), like the desktop footer
         col.addView(legend())
+
+        col.addView(label("Installer info, Dealer Sync, relay and updates are in ⚙ Options (top right).", 12f, Color.parseColor("#6D717C")).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(14), 0, 0)
+        })
 
         // Layer the content panel over the background photo, like the desktop
         val page = FrameLayout(this).apply {
@@ -343,19 +317,44 @@ class MainActivity : Activity() {
         addView(legendDot(red, "Offline"))
     }
 
-    private fun renderUpdate() {
-        if (!::updateStatus.isInitialized) return
-        val installed = try { Updater.installedName(this) } catch (_: Exception) { "" }
-        updateStatus.text = when (Updater.state) {
-            Updater.State.CHECKING -> "Checking for updates…"
-            Updater.State.DOWNLOADING -> "Downloading update…"
-            Updater.State.INSTALLING -> "Opening installer…"
-            Updater.State.AVAILABLE -> "Update available: ${Updater.availableName}. Installed: $installed."
-            Updater.State.UP_TO_DATE -> "Up to date (v$installed)."
-            Updater.State.FAILED -> Updater.message ?: "Update check failed."
-            else -> "Installed: v$installed."
+    // The Options menu off the gear, mirroring the desktop's Options dropdown.
+    private fun showOptionsMenu(anchor: View) {
+        val pm = PopupMenu(this, anchor)
+        pm.menu.add("Check for updates")
+        pm.menu.add("Dealer Sync")
+        pm.menu.add("Use a different relay")
+        pm.menu.add("Installer info")
+        pm.setOnMenuItemClickListener { item ->
+            when (item.title.toString()) {
+                "Check for updates" -> checkUpdatesInteractive()
+                "Dealer Sync" -> { renderSyncPage(); showPage("sync") }
+                "Use a different relay" -> showPage("relay")
+                "Installer info" -> { loadDealerFields(); showPage("dealer") }
+            }
+            true
         }
-        updateButton.text = if (Updater.state == Updater.State.AVAILABLE) "Update now" else "Check for updates"
+        pm.show()
+    }
+
+    private fun checkUpdatesInteractive() {
+        Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show()
+        Updater.check(this, force = true)
+        var tries = 0
+        val r = object : Runnable {
+            override fun run() {
+                when (Updater.state) {
+                    Updater.State.AVAILABLE -> AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Update available")
+                        .setMessage("Version ${Updater.availableName} is available. Installed: ${try { Updater.installedName(this@MainActivity) } catch (_: Exception) { "" }}.")
+                        .setPositiveButton("Update now") { _, _ -> Updater.install(this@MainActivity) }
+                        .setNegativeButton("Later", null).show()
+                    Updater.State.UP_TO_DATE -> Toast.makeText(this@MainActivity, "You're up to date.", Toast.LENGTH_SHORT).show()
+                    Updater.State.FAILED -> Toast.makeText(this@MainActivity, Updater.message ?: "Update check failed.", Toast.LENGTH_LONG).show()
+                    else -> if (tries++ < 12) { handler.postDelayed(this, 600); return }
+                }
+            }
+        }
+        handler.postDelayed(r, 600)
     }
 
     // ---------- device rows ----------
