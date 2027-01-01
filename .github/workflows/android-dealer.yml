@@ -1,0 +1,51 @@
+name: Build dealer Android app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "dealer-android/**"
+      - ".github/workflows/android-dealer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # The Android SDK is already installed on GitHub's Ubuntu runners (ANDROID_HOME)
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build APK
+        working-directory: dealer-android
+        run: gradle :app:assembleRelease -PversionCode=${{ github.run_number }} --no-daemon --stacktrace
+
+      - name: Rename APK and write version info
+        run: |
+          cp dealer-android/app/build/outputs/apk/release/app-release.apk ava-remote-dealer.apk
+          echo '{"versionCode": ${{ github.run_number }}, "versionName": "1.0.${{ github.run_number }}"}' > dealer-version.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ava-remote-dealer
+          path: ava-remote-dealer.apk
+
+      - name: Publish to the "dealer-latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view dealer-latest >/dev/null 2>&1 || \
+            gh release create dealer-latest --title "AVA Remote Dealer (Android app)" \
+              --notes "Install this on your own Android phone or tablet to connect to and manage AVA Cinema Remotes. Download ava-remote-dealer.apk below."
+          gh release upload dealer-latest ava-remote-dealer.apk dealer-version.json --clobber

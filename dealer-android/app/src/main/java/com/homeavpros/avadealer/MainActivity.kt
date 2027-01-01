@@ -1,0 +1,698 @@
+package com.homeavpros.avadealer
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import android.util.Base64
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONArray
+import java.io.ByteArrayOutputStream
+import kotlin.concurrent.thread
+
+/**
+ * The dealer-side control app: a native, relay-only port of the browser companion app.
+ * Add remotes by their 8-character control code, see which are online, open one to view
+ * and control it, and push dealer tools (installer info, Lost Remote Tone, 10% Battery
+ * tone, Reachable) — all over the Cloudflare relay.
+ */
+class MainActivity : Activity() {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val REQUEST_LOGO = 42
+
+    private val bg = Color.parseColor("#0B0C0F")
+    private val surface = Color.parseColor("#141519")
+    private val cText = Color.parseColor("#F2F3F5")
+    private val muted = Color.parseColor("#A4A8B3")
+    private val accent = Color.parseColor("#6E7BFF")
+    private val green = Color.parseColor("#3DDC84")
+    private val amber = Color.parseColor("#F5B544")
+    private val red = Color.parseColor("#E5484D")
+
+    private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private val pages = HashMap<String, View>()
+    private var page = "devices"
+    private lateinit var root: FrameLayout
+
+    // devices page pieces
+    private lateinit var onlineList: LinearLayout
+    private lateinit var offlineList: LinearLayout
+    private lateinit var onlineEmpty: TextView
+    private lateinit var offlineHeader: TextView
+    private lateinit var addCodeInput: EditText
+    private lateinit var addCodeMsg: TextView
+    private lateinit var relayMsg: TextView
+    private lateinit var updateStatus: TextView
+    private lateinit var updateButton: Button
+
+    // relay page
+    private lateinit var relayInput: EditText
+    private lateinit var relayStatus: TextView
+
+    // dealer page
+    private lateinit var dNameInput: EditText
+    private lateinit var dPhoneInput: EditText
+    private lateinit var dEmailInput: EditText
+    private lateinit var dWebsiteInput: EditText
+    private lateinit var dLogoPreview: ImageView
+    private lateinit var dealerSaveMsg: TextView
+    private var logoDataUrl: String = ""
+
+    // live page
+    private lateinit var stage: FrameLayout
+    private lateinit var liveTitle: TextView
+    private lateinit var liveChip: TextView
+    private var views: List<ScreenView> = emptyList()
+    private var pendingPinView: ScreenView? = null
+
+    private val statusState = HashMap<String, Relay.Status>()
+    @Volatile private var probing = false
+
+    // ---------- lifecycle ----------
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        root = FrameLayout(this).apply { setBackgroundColor(bg) }
+        pages["devices"] = buildDevicesPage()
+        pages["relay"] = buildRelayPage()
+        pages["dealer"] = buildDealerPage()
+        pages["live"] = buildLivePage()
+        for ((_, v) in pages) { v.visibility = View.GONE; root.addView(v) }
+        setContentView(root)
+        showPage("devices")
+        renderRemotes()
+        refreshRemotes()
+        Updater.check(this)
+        handler.postDelayed(object : Runnable {
+            override fun run() { renderUpdate(); handler.postDelayed(this, 1500) }
+        }, 1500)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Updater.check(this)
+        if (page == "devices") refreshRemotes()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when (page) {
+            "live" -> stopLive()
+            "devices" -> @Suppress("DEPRECATION") super.onBackPressed()
+            else -> showPage("devices")
+        }
+    }
+
+    private fun showPage(name: String) {
+        page = name
+        for ((k, v) in pages) v.visibility = if (k == name) View.VISIBLE else View.GONE
+        (pages[name] as? ScrollView)?.scrollTo(0, 0)
+        if (name == "devices") { renderRemotes(); refreshRemotes() }
+    }
+
+    // ---------- UI helpers ----------
+
+    private fun label(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = s; textSize = size; setTextColor(color); if (bold) setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(14), dp(16), dp(16))
+        background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(14).toFloat() }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(12) }
+    }
+
+    private fun button(s: String, primary: Boolean = true, onClick: () -> Unit) = Button(this).apply {
+        text = s; isAllCaps = false; textSize = 15f
+        setTextColor(if (primary) Color.WHITE else cText)
+        background = GradientDrawable().apply { setColor(if (primary) accent else Color.parseColor("#1B1D22")); cornerRadius = dp(10).toFloat() }
+        gravity = Gravity.CENTER
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48))
+        setOnClickListener { onClick() }
+    }
+
+    private fun input(hint: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText = EditText(this).apply {
+        this.hint = hint; inputType = type
+        setTextColor(cText); setHintTextColor(muted)
+        background = GradientDrawable().apply { setColor(Color.parseColor("#1B1D22")); cornerRadius = dp(10).toFloat() }
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(10) }
+    }
+
+    private fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(24), dp(20), dp(24))
+        setBackgroundColor(bg)
+    }
+
+    private fun scroll(col: View) = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true; addView(col) }
+
+    private fun backRow(title: String): LinearLayout {
+        val col = column()
+        col.addView(TextView(this).apply {
+            text = "‹  Back"; textSize = 16f; setTextColor(accent)
+            setPadding(0, dp(4), dp(24), dp(12)); setOnClickListener { showPage("devices") }
+        })
+        col.addView(label(title, 22f, cText, bold = true).apply { setPadding(0, 0, 0, dp(16)) })
+        return col
+    }
+
+    // ---------- devices page ----------
+
+    private fun buildDevicesPage(): View {
+        val col = column()
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        header.addView(label("AVA Remote — Dealer", 22f, cText, bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(TextView(this).apply {
+            text = "⟳"; textSize = 22f; setTextColor(accent); setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener { refreshRemotes(true) }
+        })
+        header.addView(TextView(this).apply {
+            text = "⚙"; textSize = 20f; setTextColor(muted); setPadding(dp(8), 0, 0, 0)
+            setOnClickListener { showPage("relay") }
+        })
+        col.addView(header)
+        col.addView(label("Connect to and manage your installed AVA Cinema Remotes.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(16)) })
+
+        col.addView(label("Online Remotes", 15f, cText, bold = true).apply { setPadding(0, 0, 0, dp(8)) })
+        onlineEmpty = label("", 13f, muted).apply { setPadding(0, 0, 0, dp(8)) }
+        col.addView(onlineEmpty)
+        onlineList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(onlineList)
+
+        offlineHeader = label("Dealer Installed", 15f, cText, bold = true).apply { setPadding(0, dp(10), 0, dp(8)) }
+        col.addView(offlineHeader)
+        offlineList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(offlineList)
+
+        relayMsg = label("", 13f, muted).apply { setPadding(0, dp(4), 0, dp(12)) }
+        col.addView(relayMsg)
+
+        // Add a remote
+        val add = card()
+        add.addView(label("Add a remote", 16f, cText, bold = true))
+        add.addView(label("Enter the 8-character code from the remote's companion app (Options ▸ Ashely's Control Code).", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        addCodeInput = input("Code, e.g. K7QM-2XPA", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
+        add.addView(addCodeInput)
+        addCodeMsg = label("", 13f, muted).apply { setPadding(0, 0, 0, dp(8)) }
+        add.addView(addCodeMsg)
+        add.addView(button("Add remote") { addByCode() })
+        col.addView(add)
+
+        // Dealer tools
+        val tools = card()
+        tools.addView(label("Your installer info", 16f, cText, bold = true))
+        tools.addView(label("Set your contact details once, then push them to any remote so its owner can save you and reach you.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        tools.addView(button("Edit installer info", primary = false) { loadDealerFields(); showPage("dealer") })
+        col.addView(tools)
+
+        // Updates
+        val upd = card()
+        upd.addView(label("App updates", 16f, cText, bold = true))
+        updateStatus = label("", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) }
+        upd.addView(updateStatus)
+        updateButton = button("Check for updates", primary = false) {
+            if (Updater.state == Updater.State.AVAILABLE) Updater.install(this) else Updater.check(this, force = true)
+            renderUpdate()
+        }
+        upd.addView(updateButton)
+        col.addView(upd)
+
+        return scroll(col)
+    }
+
+    private fun renderUpdate() {
+        if (!::updateStatus.isInitialized) return
+        val installed = try { Updater.installedName(this) } catch (_: Exception) { "" }
+        updateStatus.text = when (Updater.state) {
+            Updater.State.CHECKING -> "Checking for updates…"
+            Updater.State.DOWNLOADING -> "Downloading update…"
+            Updater.State.INSTALLING -> "Opening installer…"
+            Updater.State.AVAILABLE -> "Update available: ${Updater.availableName}. Installed: $installed."
+            Updater.State.UP_TO_DATE -> "Up to date (v$installed)."
+            Updater.State.FAILED -> Updater.message ?: "Update check failed."
+            else -> "Installed: v$installed."
+        }
+        updateButton.text = if (Updater.state == Updater.State.AVAILABLE) "Update now" else "Check for updates"
+    }
+
+    // ---------- device rows ----------
+
+    private fun renderRemotes() {
+        if (!::onlineList.isInitialized) return
+        onlineList.removeAllViews()
+        offlineList.removeAllViews()
+        val remotes = Store.remoteList(this)
+
+        val online = remotes.filter { Relay.online(statusState[it.optString("room")]) }
+        val rest = remotes.filter { !Relay.online(statusState[it.optString("room")]) }
+
+        onlineEmpty.visibility = View.GONE
+        if (remotes.isEmpty()) {
+            onlineEmpty.visibility = View.VISIBLE
+            onlineEmpty.text = "No remotes added yet. Use “Add a remote” below with the code from the remote's companion app."
+        } else if (online.isEmpty()) {
+            onlineEmpty.visibility = View.VISIBLE
+            onlineEmpty.text = "No remotes online right now. Open the companion app on the remote (and tap Start to view its screen)."
+        }
+        for (r in online) onlineList.addView(onlineRow(r))
+
+        offlineHeader.visibility = if (rest.isEmpty()) View.GONE else View.VISIBLE
+        for (r in rest) offlineList.addView(offlineRow(r))
+
+        relayMsg.text = when {
+            remotes.isEmpty() -> ""
+            rest.isEmpty() -> "All your remotes are online."
+            else -> ""
+        }
+    }
+
+    private fun dot(color: Int) = TextView(this).apply {
+        text = "●"; setTextColor(color); textSize = 12f; setPadding(0, 0, dp(8), 0)
+    }
+
+    private fun rowCard() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(14), dp(12), dp(12), dp(12))
+        background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(12).toFloat() }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(8) }
+    }
+
+    private fun onlineRow(rem: org.json.JSONObject): View {
+        val room = rem.optString("room")
+        val s = statusState[room]
+        val row = rowCard()
+        row.addView(dot(if (s?.sharing == true) green else amber))
+        val tcol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        tcol.addView(label(rem.optString("name"), 15f, cText))
+        tcol.addView(label(if (s?.sharing == true) "Online through the relay" else "App open · not sharing", 12f, muted))
+        row.addView(tcol)
+        row.addView(TextView(this).apply {
+            text = "⋮"; textSize = 20f; setTextColor(muted); setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener { dealerOptions(this, rem) }
+        })
+        row.addView(button("Open") { openRemote(room) }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(44))
+        })
+        return row
+    }
+
+    private fun offlineRow(rem: org.json.JSONObject): View {
+        val room = rem.optString("room")
+        val s = statusState[room]
+        val reachable = Relay.reachableOnly(s)
+        val row = rowCard()
+        row.addView(dot(if (reachable) amber else red))
+        val tcol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        tcol.addView(label(rem.optString("name"), 15f, cText))
+        tcol.addView(label(if (reachable) "Reachable · not sharing" else "Offline", 12f, muted))
+        row.addView(tcol)
+        row.addView(TextView(this).apply {
+            text = "⋮"; textSize = 20f; setTextColor(muted); setPadding(dp(10), 0, dp(10), 0)
+            setOnClickListener { dealerOptions(this, rem) }
+        })
+        return row
+    }
+
+    /** The per-remote menu: Lost Remote Tone, 10% Battery tone, Reachable, push installer info, remove. */
+    private fun dealerOptions(anchor: View, rem: org.json.JSONObject) {
+        val room = rem.optString("room")
+        val base = Store.relayBase(this)
+        val reachOn = rem.optBoolean("reachable", true)
+        val battOn = rem.optBoolean("batteryTone", true)
+        val pm = PopupMenu(this, anchor)
+        pm.menu.add("Lost Remote Tone")
+        pm.menu.add(if (battOn) "10% Battery tone: On" else "10% Battery tone: Off")
+        pm.menu.add(if (reachOn) "Reachable: On" else "Reachable: Off")
+        if (Store.hasDealer(this)) pm.menu.add("Push my installer info")
+        pm.menu.add("Remove remote")
+        pm.setOnMenuItemClickListener { item ->
+            when (item.title.toString()) {
+                "Lost Remote Tone" -> runAction("Beeping…") { Relay.sendTone(this, base, room) }
+                "10% Battery tone: On", "10% Battery tone: Off" ->
+                    runAction("Saving…") { Relay.sendBatteryTone(this, base, room, !battOn) }
+                "Reachable: On", "Reachable: Off" ->
+                    runAction("Saving…") { Relay.sendReachable(this, base, room, !reachOn) }
+                "Push my installer info" -> runAction("Sending…") { Relay.sendDealer(this, base, room) }
+                "Remove remote" -> confirmRemove(room, rem.optString("name"))
+            }
+            true
+        }
+        pm.show()
+    }
+
+    private fun runAction(busy: String, block: () -> Unit) {
+        Toast.makeText(this, busy, Toast.LENGTH_SHORT).show()
+        thread {
+            val err = try { block(); null } catch (e: Exception) { e.message ?: "Failed" }
+            runOnUiThread {
+                Toast.makeText(this, err ?: "Done.", if (err == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                renderRemotes()
+            }
+        }
+    }
+
+    private fun confirmRemove(room: String, name: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Remove \"$name\"?")
+            .setMessage("You can add it back later with its code.")
+            .setPositiveButton("Remove") { _, _ -> Store.removeRemote(this, room); statusState.remove(room); renderRemotes() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    // ---------- add / refresh ----------
+
+    private fun addByCode() {
+        val code = addCodeInput.text.toString()
+        addCodeMsg.setTextColor(muted)
+        addCodeMsg.text = "Looking for the remote…"
+        val base = Store.relayBase(this)
+        thread {
+            try {
+                val room = Relay.resolveCode(base, code)
+                val info = Relay.probeInfo(base, room)
+                    ?: throw RuntimeException("The remote didn't answer. Make sure the companion app is sharing, then try again.")
+                if (info.id.isEmpty()) throw RuntimeException("The remote didn't answer. Make sure the companion app is sharing, then try again.")
+                val rem = Store.upsertRemote(this, room, info.id, info.name, info.displays, info.reachable, info.batteryTone)
+                statusState[room] = Relay.Status(true, sharing = false, appOpen = true, reachable = info.reachable, batteryTone = info.batteryTone)
+                runOnUiThread {
+                    addCodeInput.setText("")
+                    addCodeMsg.setTextColor(green)
+                    addCodeMsg.text = "Added ${rem.optString("name")}. It's under Online Remotes — tap Open and enter its PIN."
+                    renderRemotes(); refreshRemotes()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { addCodeMsg.setTextColor(amber); addCodeMsg.text = e.message ?: "Couldn't add the remote." }
+            }
+        }
+    }
+
+    private fun refreshRemotes(manual: Boolean = false) {
+        renderRemotes()
+        if (probing) return
+        probing = true
+        val base = Store.relayBase(this)
+        thread {
+            try {
+                val rooms = Store.remoteList(this).map { it.optString("room") }
+                for (room in rooms) {
+                    val st = Relay.probeStatus(base, room)
+                    statusState[room] = st
+                    if (st.live) { Store.setFlag(this, room, "reachable", st.reachable); Store.setFlag(this, room, "batteryTone", st.batteryTone) }
+                }
+            } finally {
+                probing = false
+                runOnUiThread { renderRemotes() }
+            }
+        }
+    }
+
+    // ---------- relay page ----------
+
+    private fun buildRelayPage(): View {
+        val col = backRow("Relay address")
+        val c = card()
+        c.addView(label("Remotes and this app must use the same relay. Leave blank to use the built-in AVA relay.", 13f, muted).apply { setPadding(0, 0, 0, dp(10)) })
+        relayInput = input("relay address (https://…)", InputType.TYPE_TEXT_VARIATION_URI)
+        val saved = Store.relayBase(this)
+        relayInput.setText(if (Store.relayIsDefault(this)) "" else saved.replaceFirst(Regex("^https?://"), ""))
+        c.addView(relayInput)
+        relayStatus = label("", 13f, muted).apply { setPadding(0, 0, 0, dp(10)) }
+        c.addView(relayStatus)
+        c.addView(button("Save") {
+            var u = relayInput.text.toString().trim().trimEnd('/')
+            if (u.isEmpty()) { Store.setRelayUrl(this, null); relayStatus.setTextColor(green); relayStatus.text = "Using the built-in relay." }
+            else {
+                if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+                if (!u.startsWith("https://")) { relayStatus.setTextColor(amber); relayStatus.text = "The relay address must start with https://"; return@button }
+                Store.setRelayUrl(this, u); relayStatus.setTextColor(green); relayStatus.text = "Saved. Remotes need the same relay address."
+            }
+            statusState.clear()
+        })
+        c.addView(button("Use built-in relay", primary = false) {
+            relayInput.setText(""); Store.setRelayUrl(this, null); relayStatus.setTextColor(green); relayStatus.text = "Using the built-in relay."
+            statusState.clear()
+        })
+        col.addView(c)
+        return scroll(col)
+    }
+
+    // ---------- dealer info page ----------
+
+    private fun buildDealerPage(): View {
+        val col = backRow("Installer info")
+        val c = card()
+        c.addView(label("Shown on the remote's main screen as “Your Installer”, and saved to the owner's contacts from the QR there.", 13f, muted).apply { setPadding(0, 0, 0, dp(12)) })
+        dNameInput = input("Business name"); c.addView(dNameInput)
+        dPhoneInput = input("Phone", InputType.TYPE_CLASS_PHONE); c.addView(dPhoneInput)
+        dEmailInput = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS); c.addView(dEmailInput)
+        dWebsiteInput = input("Website", InputType.TYPE_TEXT_VARIATION_URI); c.addView(dWebsiteInput)
+
+        c.addView(label("Logo (optional)", 14f, cText, bold = true).apply { setPadding(0, dp(6), 0, dp(6)) })
+        dLogoPreview = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(96)).apply { bottomMargin = dp(8) }
+            scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true
+        }
+        c.addView(dLogoPreview)
+        val logoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        logoRow.addView(button("Choose logo", primary = false) {
+            startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), REQUEST_LOGO)
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(8) } })
+        logoRow.addView(button("Clear", primary = false) {
+            logoDataUrl = ""; dLogoPreview.setImageBitmap(null)
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f) })
+        c.addView(logoRow)
+
+        dealerSaveMsg = label("", 13f, muted).apply { setPadding(0, dp(10), 0, dp(8)) }
+        c.addView(dealerSaveMsg)
+        c.addView(button("Save") {
+            Store.setDealer(this, dNameInput.text.toString(), dPhoneInput.text.toString(),
+                dEmailInput.text.toString(), dWebsiteInput.text.toString(), logoDataUrl)
+            dealerSaveMsg.setTextColor(green)
+            dealerSaveMsg.text = "Saved. Use a remote's ⋮ menu ▸ “Push my installer info” to send it."
+        })
+        col.addView(c)
+        return scroll(col)
+    }
+
+    private fun loadDealerFields() {
+        dNameInput.setText(Store.dealerName(this))
+        dPhoneInput.setText(Store.dealerPhone(this))
+        dEmailInput.setText(Store.dealerEmail(this))
+        dWebsiteInput.setText(Store.dealerWebsite(this))
+        logoDataUrl = Store.dealerLogo(this)
+        showLogoPreview(logoDataUrl)
+        dealerSaveMsg.text = ""
+    }
+
+    private fun showLogoPreview(dataUrl: String) {
+        val bmp = decodeDataUrl(dataUrl)
+        dLogoPreview.setImageBitmap(bmp)
+    }
+
+    private fun decodeDataUrl(dataUrl: String): Bitmap? {
+        return try {
+            val b64 = dataUrl.substringAfter(",", "")
+            if (b64.isEmpty()) return null
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) { null }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_LOGO && resultCode == Activity.RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            thread {
+                try {
+                    val src = contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it) } ?: return@thread
+                    val max = 220
+                    val scale = minOf(1f, max.toFloat() / maxOf(src.width, src.height))
+                    val out = if (scale < 1f) Bitmap.createScaledBitmap(src, (src.width * scale).toInt().coerceAtLeast(1), (src.height * scale).toInt().coerceAtLeast(1), true) else src
+                    val bos = ByteArrayOutputStream()
+                    out.compress(Bitmap.CompressFormat.PNG, 100, bos)
+                    val url = "data:image/png;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+                    runOnUiThread { logoDataUrl = url; dLogoPreview.setImageBitmap(out) }
+                } catch (_: Exception) {
+                    runOnUiThread { Toast.makeText(this, "Couldn't read that image.", Toast.LENGTH_LONG).show() }
+                }
+            }
+        }
+    }
+
+    // ---------- live page ----------
+
+    private fun buildLivePage(): View {
+        val pageRoot = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK) }
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10)); setBackgroundColor(surface)
+        }
+        topBar.addView(TextView(this).apply { text = "‹ Disconnect"; textSize = 15f; setTextColor(accent); setOnClickListener { stopLive() } })
+        liveTitle = label("", 15f, cText, bold = true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        topBar.addView(liveTitle)
+        liveChip = label("Connecting", 12f, muted)
+        topBar.addView(liveChip)
+        col.addView(topBar)
+
+        stage = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        col.addView(stage)
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setBackgroundColor(surface)
+            setPadding(dp(6), dp(6), dp(6), dp(6)); gravity = Gravity.CENTER
+        }
+        fun ctlKey(labelText: String, keycode: Int) = bar.addView(ctlButton(labelText) { views.firstOrNull()?.send(org.json.JSONObject().put("type", "key").put("keycode", keycode)) })
+        ctlKey("‹ Back", 4)
+        ctlKey("⌂ Home", 3)
+        ctlKey("▭ Recents", 187)
+        bar.addView(ctlButton("↑") { views.firstOrNull()?.scroll(1) })
+        bar.addView(ctlButton("↓") { views.firstOrNull()?.scroll(-1) })
+        bar.addView(ctlButton("⌨ Type") { typeDialog() })
+        col.addView(bar)
+
+        pageRoot.addView(col)
+        return pageRoot
+    }
+
+    private fun ctlButton(s: String, onClick: () -> Unit) = Button(this).apply {
+        text = s; isAllCaps = false; textSize = 13f; setTextColor(cText)
+        background = GradientDrawable().apply { setColor(Color.parseColor("#1B1D22")); cornerRadius = dp(8).toFloat() }
+        layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun typeDialog() {
+        val v = views.firstOrNull() ?: return
+        val et = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT }
+        AlertDialog.Builder(this)
+            .setTitle("Type on the remote")
+            .setView(et)
+            .setPositiveButton("Send") { _, _ ->
+                val t = et.text.toString()
+                if (t.isNotEmpty()) v.send(org.json.JSONObject().put("type", "text").put("text", t))
+            }
+            .setNeutralButton("Enter") { _, _ -> v.send(org.json.JSONObject().put("type", "key").put("keycode", 66)) }
+            .setNegativeButton("Backspace") { _, _ -> v.send(org.json.JSONObject().put("type", "key").put("keycode", 67)) }
+            .show()
+    }
+
+    private fun openRemote(room: String) {
+        val rem = Store.remote(this, room) ?: return
+        val base = Store.relayBase(this)
+        liveTitle.text = rem.optString("name")
+        liveChip.text = "Connecting"
+        stage.removeAllViews()
+
+        val displaysArr = rem.optJSONArray("displays") ?: JSONArray().put(org.json.JSONObject().put("id", 0))
+        val ids = ArrayList<Int>()
+        for (i in 0 until displaysArr.length()) ids.add(displaysArr.optJSONObject(i)?.optInt("id", 0) ?: 0)
+        if (ids.isEmpty()) ids.add(0)
+        ids.sortWith(compareBy({ if (it == 0) -1 else 1 }, { it }))
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        val built = ArrayList<ScreenView>()
+        for (id in ids) {
+            val sv = ScreenView(this, base, room, id, if (id == 0) "Screen" else "Screen $id",
+                onNeedPin = { view, wrong -> runOnUiThread { askPin(view, wrong, rem.optString("name")) } },
+                onName = { name -> runOnUiThread { if (name.isNotEmpty()) liveTitle.text = name } },
+                onStateChanged = { runOnUiThread { updateLiveChip() } })
+            sv.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+                .apply { topMargin = dp(4); bottomMargin = dp(4) }
+            container.addView(sv)
+            built.add(sv)
+        }
+        stage.addView(container)
+        views = built
+        showPage("live")
+        for (v in built) v.connect()
+        updateLiveChip()
+    }
+
+    private fun updateLiveChip() {
+        if (views.isEmpty()) { liveChip.text = "Connecting"; liveChip.setTextColor(muted); return }
+        when {
+            views.any { it.failed } -> { liveChip.text = "Problem"; liveChip.setTextColor(amber) }
+            views.all { it.livePainted } -> { liveChip.text = "● Live"; liveChip.setTextColor(green) }
+            else -> { liveChip.text = "Connecting"; liveChip.setTextColor(muted) }
+        }
+    }
+
+    private fun askPin(view: ScreenView, wrong: Boolean, name: String) {
+        pendingPinView = view
+        val et = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER; hint = "6-digit PIN"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Enter the PIN for $name")
+            .setMessage(if (wrong) "That PIN didn't match. Try again." else "Enter the 6-digit Pairing PIN shown on the remote.")
+            .setView(et)
+            .setCancelable(false)
+            .setPositiveButton("Pair") { _, _ ->
+                val pin = et.text.toString().filter { it.isDigit() }
+                if (pin.length == 6) view.auth(pin) else askPin(view, true, name)
+            }
+            .setNegativeButton("Cancel") { _, _ -> stopLive() }
+            .show()
+    }
+
+    private fun stopLive() {
+        for (v in views) v.close()
+        views = emptyList()
+        stage.removeAllViews()
+        pendingPinView = null
+        showPage("devices")
+    }
+}
