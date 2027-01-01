@@ -195,33 +195,43 @@ class MainActivity : Activity() {
     // ---------- devices page ----------
 
     private fun buildDevicesPage(): View {
-        val col = column()
+        val col = panelColumn()
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        // Corner tools (refresh + options), right-aligned above the hero
+        val cornerTools = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        header.addView(label("AVA Remote — Dealer", 22f, cText, bold = true).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        header.addView(TextView(this).apply {
-            text = "⟳"; textSize = 22f; setTextColor(accent); setPadding(dp(10), 0, dp(10), 0)
+        cornerTools.addView(TextView(this).apply {
+            text = "⟳"; textSize = 20f; setTextColor(muted); setPadding(dp(10), dp(2), dp(10), dp(2))
             setOnClickListener { refreshRemotes(true) }
         })
-        header.addView(TextView(this).apply {
-            text = "⚙"; textSize = 20f; setTextColor(muted); setPadding(dp(8), 0, 0, 0)
+        cornerTools.addView(TextView(this).apply {
+            text = "⚙"; textSize = 18f; setTextColor(muted); setPadding(dp(8), dp(2), 0, dp(2))
             setOnClickListener { showPage("relay") }
         })
-        col.addView(header)
-        col.addView(label("Connect to and manage your installed AVA Cinema Remotes.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(16)) })
+        col.addView(cornerTools)
 
-        col.addView(label("Online Remotes", 15f, cText, bold = true).apply { setPadding(0, 0, 0, dp(8)) })
+        // Hero: gradient app-icon tile + title + subtitle, centered
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setPadding(0, dp(8), 0, dp(24))
+        }
+        hero.addView(heroTile())
+        hero.addView(label("AVA Cinema Remote", 22f, cText, bold = true).apply {
+            gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(6))
+        })
+        hero.addView(label("Connect to and manage your installed remotes.", 14f, muted).apply { gravity = Gravity.CENTER })
+        col.addView(hero)
+
+        col.addView(sectionLabel("ONLINE REMOTES"))
         onlineEmpty = label("", 13f, muted).apply { setPadding(0, 0, 0, dp(8)) }
         col.addView(onlineEmpty)
         onlineList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(onlineList)
 
-        offlineHeader = label("Dealer Installed", 15f, cText, bold = true).apply { setPadding(0, dp(10), 0, dp(8)) }
+        offlineHeader = sectionLabel("DEALER INSTALLED")
         col.addView(offlineHeader)
         offlineList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(offlineList)
@@ -266,7 +276,71 @@ class MainActivity : Activity() {
         upd.addView(updateButton)
         col.addView(upd)
 
-        return scroll(col)
+        // Legend (colour key), like the desktop footer
+        col.addView(legend())
+
+        // Layer the content panel over the background photo, like the desktop
+        val page = FrameLayout(this).apply {
+            setBackgroundColor(bg)
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        page.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ava_bg)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        })
+        page.addView(scroll(col).apply { setBackgroundColor(Color.TRANSPARENT) })
+        return page
+    }
+
+    // A vertical panel that fades from the photo (top) into near-black, echoing the desktop's radial fade.
+    private fun panelColumn() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(22), dp(20), dp(22), dp(28))
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#B8060709"), Color.parseColor("#F0060709"), Color.parseColor("#FF060709"))
+        )
+    }
+
+    // The blue gradient rounded-square icon tile with the remote glyph (matches the desktop hero).
+    private fun heroTile(): View {
+        val size = dp(58)
+        val tile = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(size, size)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#7F8BFF"), Color.parseColor("#4B55D6"))
+            ).apply { cornerRadius = dp(17).toFloat() }
+        }
+        tile.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_remote)
+            val pad = dp(15); setPadding(pad, pad, pad, pad)
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        })
+        return tile
+    }
+
+    // Small uppercase letter-spaced section heading, like the desktop's sectionHead.
+    private fun sectionLabel(text: String) = TextView(this).apply {
+        setText(text); textSize = 11.5f; setTextColor(Color.parseColor("#6D717C"))
+        letterSpacing = 0.09f; setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(2), dp(18), 0, dp(10))
+    }
+
+    private fun legendDot(color: Int, text: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, 0, dp(16), 0)
+        addView(TextView(this@MainActivity).apply { setText("●"); setTextColor(color); textSize = 11f; setPadding(0, 0, dp(6), 0) })
+        addView(label(text, 12f, Color.parseColor("#6D717C")))
+    }
+
+    private fun legend() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+        setPadding(0, dp(26), 0, 0)
+        addView(legendDot(green, "Sharing"))
+        addView(legendDot(amber, "Open / reachable"))
+        addView(legendDot(red, "Offline"))
     }
 
     private fun renderUpdate() {
@@ -315,35 +389,57 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun dot(color: Int) = TextView(this).apply {
-        text = "●"; setTextColor(color); textSize = 12f; setPadding(0, 0, dp(8), 0)
-    }
-
     private fun rowCard() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(14), dp(12), dp(12), dp(12))
-        background = GradientDrawable().apply { setColor(surface); cornerRadius = dp(12).toFloat() }
+        background = GradientDrawable().apply {
+            setColor(surface); cornerRadius = dp(14).toFloat()
+            setStroke(dp(1), Color.parseColor("#22FFFFFF"))
+        }
         layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             .apply { bottomMargin = dp(8) }
+    }
+
+    // A 40dp rounded tile holding the remote glyph, with a status dot in the corner (like .deviceIcon).
+    private fun deviceIcon(dotColor: Int): View {
+        val size = dp(42)
+        val wrap = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { rightMargin = dp(13) }
+        }
+        wrap.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_remote); setColorFilter(muted)
+            val p = dp(10); setPadding(p, p, p, p)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#1B1D22")); cornerRadius = dp(12).toFloat() }
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        })
+        wrap.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(dotColor); setStroke(dp(2), surface)
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(13), dp(13), Gravity.END or Gravity.BOTTOM)
+        })
+        return wrap
+    }
+
+    private fun optionsDots(rem: org.json.JSONObject) = TextView(this).apply {
+        text = "⋮"; textSize = 20f; setTextColor(muted); setPadding(dp(10), dp(4), dp(10), dp(4))
+        setOnClickListener { dealerOptions(this, rem) }
     }
 
     private fun onlineRow(rem: org.json.JSONObject): View {
         val room = rem.optString("room")
         val s = statusState[room]
         val row = rowCard()
-        row.addView(dot(if (s?.sharing == true) green else amber))
+        row.addView(deviceIcon(if (s?.sharing == true) green else amber))
         val tcol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        tcol.addView(label(rem.optString("name"), 15f, cText))
-        tcol.addView(label(if (s?.sharing == true) "Online through the relay" else "App open · not sharing", 12f, muted))
+        tcol.addView(label(rem.optString("name"), 15f, cText, bold = true))
+        tcol.addView(label(if (s?.sharing == true) "Online through the relay" else "App open · not sharing", 12.5f, Color.parseColor("#6D717C")))
         row.addView(tcol)
-        row.addView(TextView(this).apply {
-            text = "⋮"; textSize = 20f; setTextColor(muted); setPadding(dp(10), 0, dp(10), 0)
-            setOnClickListener { dealerOptions(this, rem) }
-        })
+        row.addView(optionsDots(rem))
         row.addView(button("Open") { openRemote(room) }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(84), dp(44))
         })
@@ -355,18 +451,15 @@ class MainActivity : Activity() {
         val s = statusState[room]
         val reachable = Relay.reachableOnly(s)
         val row = rowCard()
-        row.addView(dot(if (reachable) amber else red))
+        row.addView(deviceIcon(if (reachable) amber else red))
         val tcol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        tcol.addView(label(rem.optString("name"), 15f, cText))
-        tcol.addView(label(if (reachable) "Reachable · not sharing" else "Offline", 12f, muted))
+        tcol.addView(label(rem.optString("name"), 15f, cText, bold = true))
+        tcol.addView(label(if (reachable) "Reachable · not sharing" else "Offline", 12.5f, Color.parseColor("#6D717C")))
         row.addView(tcol)
-        row.addView(TextView(this).apply {
-            text = "⋮"; textSize = 20f; setTextColor(muted); setPadding(dp(10), 0, dp(10), 0)
-            setOnClickListener { dealerOptions(this, rem) }
-        })
+        row.addView(optionsDots(rem))
         return row
     }
 
