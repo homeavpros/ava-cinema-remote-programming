@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AVA Cinema Remote — Home AV Pros</title>
-<meta name="description" content="Connect to, view and control your AVA Cinema Remotes from anywhere — on Windows, Mac, Android or the browser. By Home AV Pros.">
+<title>AVA Cinema Remote — Dealer Portal | Home AV Pros</title>
+<meta name="description" content="Dealer portal for Home AV Pros: download the AVA Cinema Remote control apps for Windows, Mac, Android and the browser, and manage the remotes you install.">
 <style>
   :root{
     --bg:#0B0C0F; --surface:#141519; --surface2:#1B1D22; --line:rgba(255,255,255,.08);
@@ -107,52 +107,6 @@
     .hero .wrap{padding:66px 22px 58px}
   }
 
-  /* =========================================================
-     AVA Cinema Remote Help — chat bubble (from the AVA Cinema Remote page)
-     ========================================================= */
-  #ava-help{--cream:#f5f3ec;--stone:#d6d2c5;--muted:#8f8c83;--dim:#5d5a52;--sand:#e8dcc0;--sand-ink:#1a1409;--panel:rgba(255,255,255,.035);--line:rgba(255,255,255,.08);--ava-blue:#3d6bff;--ava-red:#ff2b3d;--ava-violet:#a33dff;--ava-teal:#2fd1c5;position:fixed;right:22px;bottom:22px;z-index:9999;font-family:Inter,-apple-system,"Segoe UI",sans-serif}
-  #ava-help .launcher{display:flex;align-items:center;gap:10px;padding:10px 18px 10px 10px;border-radius:999px;background:#111;border:1px solid rgba(255,255,255,.14);color:var(--cream);cursor:pointer;box-shadow:0 16px 40px -10px rgba(0,0,0,.7),0 0 0 0 rgba(61,107,255,.5);font:500 .9rem Inter,sans-serif;animation:avapulse 3s infinite}
-  #ava-help .launcher .orb{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 50%,#0b0c10 38%,transparent 40%),conic-gradient(var(--ava-blue),var(--ava-violet),var(--ava-red),var(--ava-teal),var(--ava-blue));}
-  #ava-help .launcher .orb svg{width:16px;height:16px;color:#fff}
-  @keyframes avapulse{0%{box-shadow:0 16px 40px -10px rgba(0,0,0,.7),0 0 0 0 rgba(61,107,255,.45)}70%{box-shadow:0 16px 40px -10px rgba(0,0,0,.7),0 0 0 14px rgba(61,107,255,0)}100%{box-shadow:0 16px 40px -10px rgba(0,0,0,.7),0 0 0 0 rgba(61,107,255,0)}}
-  #ava-help.open .launcher{display:none}
-  #ava-help .panel{display:none;width:min(390px,calc(100vw - 28px));height:min(600px,calc(100vh - 44px));background:#0d0d0e;border:1px solid rgba(255,255,255,.12);border-radius:22px;overflow:hidden;flex-direction:column;box-shadow:0 30px 80px -20px rgba(0,0,0,.85)}
-  #ava-help.open .panel{display:flex;animation:avapop .25s ease}
-  @keyframes avapop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
-  #ava-help .ph{display:flex;align-items:center;gap:12px;padding:16px 16px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#141417,#0d0d0e)}
-  #ava-help .ph .orb{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle,#0b0c10 38%,transparent 40%),conic-gradient(var(--ava-blue),var(--ava-violet),var(--ava-red),var(--ava-teal),var(--ava-blue));flex:none}
-  #ava-help .ph b{display:block;color:#fff;font-weight:500;font-size:.95rem}
-  #ava-help .ph small{color:var(--muted);font-size:.75rem;display:flex;align-items:center;gap:6px}
-  #ava-help .ph small::before{content:"";width:7px;height:7px;border-radius:50%;background:#3ddc84}
-  #ava-help .ph button{margin-left:auto;background:none;border:0;color:var(--muted);cursor:pointer;padding:6px;border-radius:8px}
-  #ava-help .ph button:hover{color:#fff;background:var(--panel)}
-  #ava-help .msgs{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}
-  #ava-help .m{max-width:86%;padding:11px 14px;border-radius:16px;font-size:.9rem;line-height:1.5;white-space:pre-line}
-  #ava-help .m.bot{background:#18181b;color:var(--stone);border-bottom-left-radius:5px;align-self:flex-start}
-  #ava-help .m.bot b{color:#fff;font-weight:500}
-  #ava-help .m.bot a{color:var(--sand);text-decoration:underline;text-underline-offset:2px}
-  #ava-help .m.me{background:var(--sand);color:var(--sand-ink);border-bottom-right-radius:5px;align-self:flex-end}
-  #ava-help .typing{display:inline-flex;gap:4px;padding:14px}
-  #ava-help .typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:avab 1s infinite}
-  #ava-help .typing i:nth-child(2){animation-delay:.15s}#ava-help .typing i:nth-child(3){animation-delay:.3s}
-  @keyframes avab{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
-  #ava-help .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 12px}
-  #ava-help .chip{padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--cream);font:500 .8rem Inter,sans-serif;cursor:pointer;transition:all .2s}
-  #ava-help .chip:hover{border-color:var(--sand);color:var(--sand)}
-  #ava-help form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
-  #ava-help input{flex:1;background:#18181b;border:1px solid transparent;border-radius:999px;padding:11px 16px;color:#fff;font:400 .9rem Inter,sans-serif;outline:none}
-  #ava-help input:focus{border-color:rgba(232,220,192,.5)}
-  #ava-help form button{width:42px;height:42px;border-radius:50%;border:0;background:var(--sand);color:var(--sand-ink);cursor:pointer;display:grid;place-items:center;flex:none}
-  #ava-help .foot{font-size:.68rem;color:var(--dim);text-align:center;padding:0 12px 10px}
-  #ava-help .m .src{display:block;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:.78rem;color:var(--muted)}
-  #ava-help .m .vids{display:flex;flex-direction:column;gap:6px}
-  #ava-help .m a.vid{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid var(--line);text-decoration:none;color:var(--cream);font-size:.82rem;line-height:1.3}
-  #ava-help .m a.vid:hover{border-color:var(--sand)}
-  #ava-help .m a.vid svg{width:22px;height:22px;flex:none}
-  #ava-help .fb{align-self:flex-start;display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--muted);margin:-4px 0 4px 4px}
-  #ava-help .fb button{border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--cream);border-radius:999px;padding:4px 11px;font:500 .75rem Inter,sans-serif;cursor:pointer}
-  #ava-help .fb button:hover{border-color:var(--sand);color:var(--sand)}
-  @media (max-width:480px){#ava-help{right:12px;bottom:12px}#ava-help .launcher span.lbl{display:none}#ava-help .launcher{padding:10px}}
 </style>
 </head>
 <body>
@@ -161,11 +115,12 @@
   <div class="wrap">
     <div class="brand">
       <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="9.5" y1="6.5" x2="14.5" y2="6.5"/><circle cx="12" cy="16" r="2.4"/></svg></span>
-      <span>AVA Cinema Remote<small>Home AV Pros</small></span>
+      <span>AVA Cinema Remote<small>Home AV Pros · Dealer Portal</small></span>
     </div>
     <nav>
       <a href="#features">Features</a>
       <a href="#downloads">Downloads</a>
+      <a href="support.html">Client support</a>
       <a class="cta" href="https://ava-remote-web.holy-dawn-5738.workers.dev" target="_blank" rel="noopener">Open web app</a>
     </nav>
   </div>
@@ -175,10 +130,11 @@
   <div class="bg" aria-hidden="true"></div>
   <div class="wrap">
     <div class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="9.5" y1="6.5" x2="14.5" y2="6.5"/><circle cx="12" cy="16" r="2.4"/></svg></div>
-    <h1>Control your AVA&nbsp;Cinema&nbsp;Remotes from anywhere</h1>
-    <p class="lead">View and operate the remotes you install, push your installer info and alerts, and keep every one of your apps in sync — on Windows, Mac, Android or the browser.</p>
+    <p class="eyebrow" style="justify-content:center">For Home AV Pros dealers</p>
+    <h1>Manage every AVA&nbsp;Cinema&nbsp;Remote you install</h1>
+    <p class="lead">The dealer control apps: connect to the remotes you've deployed, view and operate them over the relay, push your installer info and alerts, and keep all your apps in sync — on Windows, Mac, Android or the browser.</p>
     <div class="btnrow">
-      <a class="btn primary" href="#downloads">Get the apps</a>
+      <a class="btn primary" href="#downloads">Get the dealer apps</a>
       <a class="btn ghost" href="https://ava-remote-web.holy-dawn-5738.workers.dev" target="_blank" rel="noopener">Open in your browser →</a>
     </div>
   </div>
@@ -259,7 +215,7 @@
         <span class="go">Download the APK →</span>
       </a>
     </div>
-    <p class="note">The companion app that runs <em>on</em> the AVA Cinema Remotes is provisioned separately and updates itself — it isn't needed here. The Windows and Mac downloads are code-signed ad-hoc, so the first launch may show a SmartScreen / Gatekeeper prompt; choose “Run anyway” / open from the right-click menu.</p>
+    <p class="note">The companion app that runs <em>on</em> the AVA Cinema Remotes is provisioned separately and updates itself — it isn't needed here. The Windows and Mac downloads are code-signed ad-hoc, so the first launch may show a SmartScreen / Gatekeeper prompt; choose “Run anyway” / open from the right-click menu. Helping a client with their remote? Send them to <a href="support.html" style="color:var(--accent)">Client support</a>.</p>
     <div class="legend">
       <span><span class="dot" style="background:var(--green)"></span>Sharing</span>
       <span><span class="dot" style="background:var(--amber)"></span>Open / reachable</span>
@@ -272,6 +228,8 @@
   <div class="wrap">
     <div>© <span id="yr"></span> Home AV Pros — AVA Cinema Remote</div>
     <div>
+      <a href="support.html">Client support</a>
+      &nbsp;·&nbsp;
       <a href="https://ava-remote-web.holy-dawn-5738.workers.dev" target="_blank" rel="noopener">Web app</a>
       &nbsp;·&nbsp;
       <a href="https://ava-remote-web.holy-dawn-5738.workers.dev/privacy.html" target="_blank" rel="noopener">Privacy</a>
@@ -280,188 +238,6 @@
 </footer>
 
 <script>document.getElementById('yr').textContent=new Date().getFullYear();</script>
-
-<!-- =========================================================
-     AVA CINEMA REMOTE HELP — chat bubble (from the AVA Cinema Remote page)
-     ========================================================= -->
-<div id="ava-help" aria-live="polite">
-  <button class="launcher" type="button" aria-label="Open AVA Cinema Remote help chat">
-    <span class="orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></svg></span>
-    <span class="lbl">Cinema Remote Help</span>
-  </button>
-  <div class="panel" role="dialog" aria-label="AVA Cinema Remote Help">
-    <div class="ph">
-      <span class="orb"></span>
-      <div><b>Cinema Remote Help</b><small>Home AV Pros Support</small></div>
-      <button type="button" class="close" aria-label="Close chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-    </div>
-    <div class="msgs"></div>
-    <div class="chips"></div>
-    <form autocomplete="off">
-      <input type="text" placeholder="Ask about your Cinema Remote…" aria-label="Type your question" maxlength="300">
-      <button type="submit" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
-    </form>
-    <div class="foot">Quick help from Home AV Pros · For anything urgent, call us.</div>
-  </div>
-</div>
-
-<script>
-/* ---------- AVA Cinema Remote Help chat ---------- */
-/* Typed questions go to the Home AV Pros help bot. Leave AVA_HELP_API empty to use only the built-in answers. */
-const AVA_HELP_API = 'https://ava-help.holy-dawn-5738.workers.dev';
-(function(){
-  const PHONE_MAD='<a href="tel:+16086165529">608-616-5529</a>', PHONE_MKE='<a href="tel:+14143618869">414-361-8869</a>';
-  const CONTACT=`Madison ${PHONE_MAD} · Milwaukee ${PHONE_MKE}\nor <a href="https://homeavpros.com/book">book a service visit</a>.`;
-  const KB=[
-    {id:'restart',label:'Restart my remote',keys:['restart','reboot','frozen','freeze','stuck','unresponsive','not responding','lag','slow','crash','black screen','blank'],
-     a:`<b>Restarting fixes most hiccups.</b>
-1. Find the <b>power button</b> on the right edge of the remote (it sits nearly flush).
-2. <b>Press and hold</b> it until the power menu appears.
-3. Tap <b>Restart</b> and give it about a minute to come back.
-
-If the screen won't respond at all, keep holding the power button until it shuts off, then press it again to turn it on.`},
-    {id:'wifi',label:'Wi-Fi / "No connection"',keys:['wifi','wi-fi','internet','network','connection','offline','disconnected','airplane','router'],
-     a:`<b>When the remote loses its connection:</b>
-1. Swipe down from the top of the main screen and make sure <b>Airplane mode is off</b> and Wi-Fi is on.
-2. Check that your other devices have internet. If they don't, restart your router or modem first.
-3. Restart the remote (power button, then Restart).
-
-Most AVA control runs over your home network, so a router change or a new Wi-Fi password usually means we need to update a few settings. That's quick for us to do remotely or on site.`},
-    {id:'device',label:'A device won\'t respond',keys:['tv','apple tv','roku','receiver','avr','soundbar','projector','cable','won\'t turn on','wont turn on','device','not working','input','source','channel'],
-     a:`<b>If one device (TV, receiver, streamer) won't respond:</b>
-1. Make sure the device has power. Try its own remote or buttons.
-2. Unplug it for 30 seconds and plug it back in. Many TVs and streamers drop off the network after updates.
-3. If it's controlled by IR (cable boxes, older gear), point the remote toward it with a clear line of sight.
-4. Restart the Cinema Remote.
-
-Still stuck? The device's network address may have changed. Call us and we'll get it reconnected.`},
-    {id:'charge',label:'Charging & battery',keys:['charge','charging','battery','dock','dead','power','usb'],
-     a:`<b>Charging tips:</b>
-• Set the remote on its <b>USB-C dock</b>. It should snap into place.
-• The 2900 mAh battery lasts multiple days, but docking it each night keeps it ready.
-• Use the power adapter that came with the dock. Weak phone chargers or USB ports on TVs may not charge it properly.
-• If it won't charge, try a different outlet and check that the cable is fully seated in the dock.
-
-Battery draining fast? That can be an app or Wi-Fi issue. Let us know and we'll check it out.`},
-    {id:'keypad',label:'Using the Dynamic Keypad',keys:['keypad','button','buttons','ring','dpad','d-pad','click','home button','layout','icons'],
-     a:`<b>The Dynamic Keypad</b> is the glass touchscreen below the main display.
-• Its icons and colors <b>change with whatever you're watching or listening to</b>. Volume stays on the left corners and skip on the right.
-• The raised glass ring is your D-pad. Press the edges to move and the center to select.
-• You'll feel a <b>mechanical click</b> each time a press registers.
-• Tap <b>HOME</b> at the bottom to get back to the main screen.
-
-Want a different layout or a new button? AVA OS 3.0 added keypad customization, and we can set that up for you.`},
-    {id:'volume',label:'Volume issues',keys:['volume','sound','audio','mute','loud','quiet','sonos','speaker'],
-     a:`<b>No sound or volume not working?</b>
-1. Make sure the right <b>source</b> is selected on the remote. Volume follows the active activity.
-2. Check that your receiver, soundbar or Sonos is powered on and not muted.
-3. For Sonos, open the Sonos app and confirm the speaker or group is online.
-4. Restart the remote.
-
-If your system was set up to use the <b>side buttons</b> for volume and they stopped working, call us. It's a quick settings fix.`},
-    {id:'flows',label:'Scenes / AVA Flows',keys:['flow','flows','scene','scenes','movie night','goodnight','automation','routine','schedule'],
-     a:`<b>AVA Flows</b> are one-tap scenes like "Movie Night" or "Goodnight." They can dim lights, lower shades and turn on gear all at once.
-
-If a Flow isn't doing what it should, one of its devices may be offline (see "A device won't respond"). Want a new Flow or a change to an existing one? Tell us what you'd like it to do and we'll build it.`},
-    {id:'settings',label:'Settings are locked',keys:['pin','locked','settings','password','installer','code'],
-     a:`Your remote's advanced settings are protected by an <b>installer PIN</b>. That keeps programming from being changed by accident.
-
-Need a change, or think you need the PIN? Contact us and we'll take care of it.`},
-    {id:'lost',label:'Lost or broken remote',keys:['lost','broken','cracked','dropped','replace','replacement','another remote','second remote','new remote','buy'],
-     a:`<b>No problem.</b> We keep a <b>backup of your project</b>, so a replacement or extra remote can be restored to your exact setup.
-
-AVA remotes are sold only through professional installers. Reach out and we'll get you a new one.`},
-    {id:'human',label:'Talk to a person',keys:['person','human','agent','call','phone','technician','tech','someone','appointment','visit','service','help me','contact','email'],
-     a:`Happy to connect you with the Home AV Pros team.
-${CONTACT}
-Email: <a href="mailto:sales@homeavpros.com">sales@homeavpros.com</a>`},
-    {id:'buy',label:'Get a Cinema Remote',keys:['price','cost','quote','demo','purchase','how much','consultation'],
-     a:`Interested in an AVA Cinema Remote for your home? Pricing depends on what you'd like it to control and whether you need a Nano Brain or network upgrades.
-
-<a href="https://homeavpros.com/contact">Schedule a consultation</a> and we'll put together a quote, or call ${PHONE_MAD}.`}
-  ];
-  const START=['restart','wifi','device','charge','keypad','human'];
-  const BOTQ={restart:'How do I restart my AVA Cinema Remote?',wifi:'My remote says no connection or the Wi-Fi is off',device:'A device like my TV or cable box won\'t respond to the remote',
-    charge:'How do I charge the remote and how long does the battery last?',keypad:'How do I use the Dynamic Keypad?',volume:'The volume or sound isn\'t working',
-    flows:'How do scenes and AVA Flows work?',settings:'The remote settings are locked or ask for a PIN',lost:'My remote is lost or broken'};
-  const YT=id=>'https://www.youtube.com/watch?v='+id;
-  const VIDS={restart:[['AVA Cinema remote restart','GQl1LkKKZuY']],wifi:[['AVA Cinema remote things not loading as normal. (WiFi off)','Fnd5c93Jjis'],['AVA Cinema remote restart','GQl1LkKKZuY']],
-    device:[['Cable or satellite box not turning on?','EIGh4NgNmSY'],['cable or satellite box tutorial','4G0fK42_b48']],keypad:[['AVA Cinema remote restart','GQl1LkKKZuY']]};
-  function videoCards(list){
-    if(!list||!list.length)return '';
-    return '<span class="src vids">'+list.map(v=>'<a class="vid" href="'+(/^https:\/\//.test(v.url)?esc(v.url):'#')+'" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" fill="#ff0033"/><path d="M10 9l5 3-5 3z" fill="#fff"/></svg><span>Watch: '+esc(v.title)+'</span></a>').join('')+'</span>';
-  }
-  const root=document.getElementById('ava-help'),msgs=root.querySelector('.msgs'),chips=root.querySelector('.chips'),
-        form=root.querySelector('form'),input=root.querySelector('input');
-  let greeted=false;
-  const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function add(html,who){const d=document.createElement('div');d.className='m '+who;d.innerHTML=html;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight;return d;}
-  function showChips(ids){chips.innerHTML='';ids.forEach(id=>{const k=KB.find(x=>x.id===id);const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=k.label;b.onclick=()=>ask(k.label,k);chips.appendChild(b);});}
-  function botSay(html,next){
-    const t=add('<span class="typing"><i></i><i></i><i></i></span>','bot');t.style.padding='0';
-    setTimeout(()=>{t.style.padding='';t.innerHTML=html;msgs.scrollTop=msgs.scrollHeight;if(next)showChips(next);},550);
-  }
-  function match(q){
-    q=q.toLowerCase();let best=null,score=0;
-    KB.forEach(k=>{let s=0;k.keys.forEach(w=>{if(q.includes(w))s+=w.length>4?2:1;});if(s>score){score=s;best=k;}});
-    return best;
-  }
-  function localAnswer(text,forced){
-    const k=forced||match(text);
-    if(k){botSay(k.a+'\n\nDid that help?'+videoCards((VIDS[k.id]||[]).map(([title,id])=>({title,url:YT(id)}))),k.id==='human'?['restart','wifi','device']:['human','restart','device']);}
-    else botSay(`I'm not sure I have a quick fix for that one. Try one of the topics below, or reach the Home AV Pros team directly:\n${CONTACT}`,START);
-  }
-  const hist=[];
-  const safeUrl=u=>/^https:\/\//.test(u)?esc(u):'#';
-  function linkify(t){
-    return esc(t)
-      .replace(/https:\/\/[^\s<)]+/g,u=>'<a href="'+u+'" target="_blank" rel="noopener">'+u.replace(/^https:\/\//,'')+'</a>')
-      .replace(/\b(608|414)-(616|361)-(5529|8869)\b/g,m=>'<a href="tel:+1'+m.replace(/-/g,'')+'">'+m+'</a>');
-  }
-  function feedback(id){
-    const f=document.createElement('div');f.className='fb';
-    f.innerHTML='Helpful? <button type="button" data-r="1">Yes</button><button type="button" data-r="-1">No</button>';
-    f.addEventListener('click',e=>{
-      const b=e.target.closest('button');if(!b)return;
-      const r=+b.dataset.r;
-      fetch(AVA_HELP_API.replace(/\/+$/,'')+'/api/feedback',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id,rating:r})}).catch(()=>{});
-      f.textContent=r>0?'Thanks!':'Thanks for letting us know. We review these and improve the answer.';
-      if(r<0)showChips(['human','restart','device']);
-    });
-    msgs.appendChild(f);msgs.scrollTop=msgs.scrollHeight;
-  }
-  async function askBot(text,forced){
-    const t=add('<span class="typing"><i></i><i></i><i></i></span>','bot');t.style.padding='0';
-    const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),20000);
-    try{
-      const r=await fetch(AVA_HELP_API.replace(/\/+$/,'')+'/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:text,history:hist.slice(-3)}),signal:ctl.signal});
-      clearTimeout(timer);
-      const j=await r.json().catch(()=>({}));
-      if(r.status===429){t.style.padding='';t.innerHTML=esc(j.error||'Please wait a minute and try again.');return;}
-      if(!r.ok||!j.answer)throw new Error(j.error||'bad response');
-      let html=linkify(j.answer);
-      html+=videoCards(j.videos);
-      if(j.sources&&j.sources.length)html+='<span class="src">From AVA support: '+j.sources.map(s=>'<a href="'+safeUrl(s.url)+'" target="_blank" rel="noopener">'+esc(s.title)+'</a>').join(', ')+'</span>';
-      t.style.padding='';t.innerHTML=html;msgs.scrollTop=msgs.scrollHeight;
-      hist.push({q:text,a:j.answer});
-      if(j.id)feedback(j.id);
-      showChips(j.contact?['human','restart','device']:['human']);
-    }catch(e){
-      clearTimeout(timer);t.remove();localAnswer(text,forced);
-    }
-  }
-  function ask(text,forced){
-    add(esc(text),'me');chips.innerHTML='';
-    if(!AVA_HELP_API||(forced&&!BOTQ[forced.id]))return localAnswer(text,forced);
-    askBot(forced?BOTQ[forced.id]:text,forced);
-  }
-  function open(){root.classList.add('open');if(!greeted){greeted=true;botSay('Hi! 👋 I\'m the <b>AVA Cinema Remote</b> helper from Home AV Pros.\nWhat can I help you with today?',START);}setTimeout(()=>input.focus(),250);}
-  root.querySelector('.launcher').onclick=open;
-  root.querySelector('.close').onclick=()=>root.classList.remove('open');
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')root.classList.remove('open');});
-  form.addEventListener('submit',e=>{e.preventDefault();const v=input.value.trim();if(!v)return;input.value='';ask(v);});
-})();
-</script>
 
 </body>
 </html>
