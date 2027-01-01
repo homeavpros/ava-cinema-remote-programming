@@ -81,6 +81,14 @@ class MainActivity : Activity() {
     private lateinit var dealerSaveMsg: TextView
     private var logoDataUrl: String = ""
 
+    // sync page
+    private lateinit var syncStateLabel: TextView
+    private lateinit var syncCodeField: EditText
+    private lateinit var syncLinkedBox: LinearLayout
+    private lateinit var syncUnlinkedBox: LinearLayout
+    private lateinit var syncInput: EditText
+    private lateinit var syncMsg: TextView
+
     // live page
     private lateinit var stage: FrameLayout
     private lateinit var liveTitle: TextView
@@ -99,6 +107,7 @@ class MainActivity : Activity() {
         pages["devices"] = buildDevicesPage()
         pages["relay"] = buildRelayPage()
         pages["dealer"] = buildDealerPage()
+        pages["sync"] = buildSyncPage()
         pages["live"] = buildLivePage()
         for ((_, v) in pages) { v.visibility = View.GONE; root.addView(v) }
         setContentView(root)
@@ -237,6 +246,13 @@ class MainActivity : Activity() {
         tools.addView(label("Set your contact details once, then push them to any remote so its owner can save you and reach you.", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
         tools.addView(button("Edit installer info", primary = false) { loadDealerFields(); showPage("dealer") })
         col.addView(tools)
+
+        // Dealer Sync
+        val sync = card()
+        sync.addView(label("Dealer Sync", 16f, cText, bold = true))
+        sync.addView(label("Link your apps so they share one remote list. Create a code, then enter it in your other apps (desktop, browser, Android).", 13f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        sync.addView(button("Open Dealer Sync", primary = false) { renderSyncPage(); showPage("sync") })
+        col.addView(sync)
 
         // Updates
         val upd = card()
@@ -385,6 +401,7 @@ class MainActivity : Activity() {
         Toast.makeText(this, busy, Toast.LENGTH_SHORT).show()
         thread {
             val err = try { block(); null } catch (e: Exception) { e.message ?: "Failed" }
+            Relay.syncPushAsync(this, Store.relayBase(this))
             runOnUiThread {
                 Toast.makeText(this, err ?: "Done.", if (err == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
                 renderRemotes()
@@ -396,7 +413,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Remove \"$name\"?")
             .setMessage("You can add it back later with its code.")
-            .setPositiveButton("Remove") { _, _ -> Store.removeRemote(this, room); statusState.remove(room); renderRemotes() }
+            .setPositiveButton("Remove") { _, _ -> Store.removeRemote(this, room); statusState.remove(room); Relay.syncPushAsync(this, Store.relayBase(this)); renderRemotes() }
             .setNegativeButton("Cancel", null)
             .show()
     }
@@ -416,6 +433,7 @@ class MainActivity : Activity() {
                 if (info.id.isEmpty()) throw RuntimeException("The remote didn't answer. Make sure the companion app is sharing, then try again.")
                 val rem = Store.upsertRemote(this, room, info.id, info.name, info.displays, info.reachable, info.batteryTone)
                 statusState[room] = Relay.Status(true, sharing = false, appOpen = true, reachable = info.reachable, batteryTone = info.batteryTone)
+                Relay.syncPushAsync(this, base)
                 runOnUiThread {
                     addCodeInput.setText("")
                     addCodeMsg.setTextColor(green)
@@ -435,6 +453,7 @@ class MainActivity : Activity() {
         val base = Store.relayBase(this)
         thread {
             try {
+                if (Store.isLinked(this)) { Relay.syncPull(this, base); runOnUiThread { renderRemotes() } }
                 val rooms = Store.remoteList(this).map { it.optString("room") }
                 for (room in rooms) {
                     val st = Relay.probeStatus(base, room)
@@ -509,6 +528,7 @@ class MainActivity : Activity() {
         c.addView(button("Save") {
             Store.setDealer(this, dNameInput.text.toString(), dPhoneInput.text.toString(),
                 dEmailInput.text.toString(), dWebsiteInput.text.toString(), logoDataUrl)
+            Relay.syncPushAsync(this, Store.relayBase(this))
             dealerSaveMsg.setTextColor(green)
             dealerSaveMsg.text = "Saved. Use a remote's ⋮ menu ▸ “Push my installer info” to send it."
         })
@@ -556,6 +576,96 @@ class MainActivity : Activity() {
                     runOnUiThread { logoDataUrl = url; dLogoPreview.setImageBitmap(out) }
                 } catch (_: Exception) {
                     runOnUiThread { Toast.makeText(this, "Couldn't read that image.", Toast.LENGTH_LONG).show() }
+                }
+            }
+        }
+    }
+
+    // ---------- dealer sync page ----------
+
+    private fun genSyncCode(): String {
+        val a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+        val sb = StringBuilder(24); val r = java.util.Random()
+        for (i in 0 until 24) sb.append(a[r.nextInt(a.length)])
+        return sb.toString()
+    }
+
+    private fun buildSyncPage(): View {
+        val col = backRow("Dealer Sync")
+        val c = card()
+        c.addView(label("Link your apps so they share one remote list. Create a code here, then enter it in your other apps.", 13f, muted).apply { setPadding(0, 0, 0, dp(10)) })
+        syncStateLabel = label("", 13f, muted); c.addView(syncStateLabel)
+
+        syncLinkedBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+        syncCodeField = EditText(this).apply {
+            isFocusable = false; setTextColor(cText)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#1B1D22")); cornerRadius = dp(10).toFloat() }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+        }
+        syncLinkedBox.addView(syncCodeField)
+        syncLinkedBox.addView(button("Copy code", primary = false) {
+            val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clip.setPrimaryClip(android.content.ClipData.newPlainText("sync code", Store.syncCode(this)))
+            Toast.makeText(this, "Code copied.", Toast.LENGTH_SHORT).show()
+        })
+        syncLinkedBox.addView(button("Sync now", primary = false) { syncActionAsync("now", null) })
+        syncLinkedBox.addView(button("Unlink this app", primary = false) { Store.clearSyncCode(this); renderSyncPage(); syncMsg.setTextColor(muted); syncMsg.text = "Unlinked. This app now keeps its own list." })
+        c.addView(syncLinkedBox)
+
+        syncUnlinkedBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+        syncUnlinkedBox.addView(button("Create a sync code", primary = false) { syncActionAsync("create", genSyncCode()) })
+        syncInput = input("enter existing code")
+        syncUnlinkedBox.addView(syncInput)
+        syncUnlinkedBox.addView(button("Link with code", primary = false) {
+            val code = syncInput.text.toString().trim()
+            if (!Regex("^[A-Za-z0-9_-]{16,64}$").matches(code)) { syncMsg.setTextColor(amber); syncMsg.text = "That doesn't look like a sync code." }
+            else syncActionAsync("link", code)
+        })
+        c.addView(syncUnlinkedBox)
+
+        syncMsg = label("", 13f, muted).apply { setPadding(0, dp(10), 0, 0) }
+        c.addView(syncMsg)
+        col.addView(c)
+        return scroll(col)
+    }
+
+    private fun renderSyncPage() {
+        if (!::syncStateLabel.isInitialized) return
+        val linked = Store.isLinked(this)
+        syncLinkedBox.visibility = if (linked) View.VISIBLE else View.GONE
+        syncUnlinkedBox.visibility = if (linked) View.GONE else View.VISIBLE
+        syncStateLabel.setTextColor(if (linked) green else muted)
+        syncStateLabel.text = if (linked) "Linked. This app shares its remote list with your other apps." else "Not linked."
+        if (linked) syncCodeField.setText(Store.syncCode(this))
+    }
+
+    private fun syncActionAsync(action: String, code: String?) {
+        syncMsg.setTextColor(muted); syncMsg.text = "Working…"
+        val base = Store.relayBase(this)
+        thread {
+            var ok = true
+            when (action) {
+                "create", "link" -> {
+                    Store.setSyncCode(this, code ?: "")
+                    ok = Relay.syncPush(this, base)
+                    if (!ok) Store.clearSyncCode(this)
+                }
+                "now" -> ok = Relay.syncPush(this, base)
+            }
+            runOnUiThread {
+                renderSyncPage()
+                if (ok) {
+                    syncMsg.setTextColor(green)
+                    syncMsg.text = when (action) {
+                        "create" -> "Linked. Copy this code into your other apps."
+                        "link" -> "Linked. Your remotes will appear in a moment."
+                        else -> "Synced."
+                    }
+                    renderRemotes(); refreshRemotes()
+                } else {
+                    syncMsg.setTextColor(amber)
+                    syncMsg.text = "Couldn't reach the relay. Check the relay address and try again."
                 }
             }
         }

@@ -55,6 +55,68 @@ function setMsg(text, kind = "") {
   el.className = "msg" + (kind ? " " + kind : "");
 }
 
+// ---------- Dealer Sync: link this app's remote list with the dealer's other apps ----------
+function syncCode() { return localStorage.getItem("syncCode") || ""; }
+function isLinked() { return !!syncCode(); }
+function genSyncCode() {
+  const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  let s = ""; for (let i = 0; i < 24; i++) s += a[Math.floor(Math.random() * a.length)];
+  return s;
+}
+function dealerBlob() { try { return JSON.parse(localStorage.getItem("dealerBlob") || "null"); } catch { return null; } }
+function setDealerBlob(d) { if (d) localStorage.setItem("dealerBlob", JSON.stringify(d)); }
+
+function remotesForPush() {
+  const rs = loadRemotes(), out = {};
+  for (const room in rs) {
+    const r = rs[room];
+    out[room] = {
+      room, id: r.id || "", name: r.name || "", displays: normDisplays(r.displays),
+      token: r.token || "", reachable: r.reachable !== false, batteryTone: r.batteryTone !== false,
+      updatedAt: r.updatedAt || Date.now(), deleted: r.deleted === true,
+    };
+  }
+  return out;
+}
+
+async function syncCall(remotes) {
+  const code = syncCode();
+  if (!code) return null;
+  try {
+    const r = await fetch(`${relayBase()}/sync`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, remotes, dealer: dealerBlob() || undefined }),
+    });
+    if (!r.ok) return null;
+    const resp = await r.json();
+    applyMerged(resp);
+    return resp;
+  } catch { return null; }
+}
+const syncPush = () => syncCall(remotesForPush());
+const syncPull = () => syncCall({});
+
+function applyMerged(resp) {
+  if (!resp || !resp.remotes) return;
+  const rs = loadRemotes();
+  for (const room in resp.remotes) {
+    const e = resp.remotes[room];
+    if (e.deleted) { delete rs[room]; delete statusState[room]; }
+    else rs[room] = {
+      room, id: e.id, name: e.name, displays: normDisplays(e.displays), token: e.token || "",
+      reachable: e.reachable !== false, batteryTone: e.batteryTone !== false, updatedAt: e.updatedAt || Date.now(),
+    };
+  }
+  saveRemotes(rs);
+  if (resp.dealer) setDealerBlob(resp.dealer);
+}
+
+// Record a pairing token for a remote and, when linked, share it with the other apps.
+function rememberToken(room, token) {
+  const rs = loadRemotes();
+  if (rs[room]) { rs[room].token = token; rs[room].updatedAt = Date.now(); saveRemotes(rs); if (isLinked()) syncPush(); }
+}
+
 // ---------- low-level relay connection (framed companion protocol over a WebSocket) ----------
 
 function openRelay(room, handlers) {
@@ -166,8 +228,10 @@ async function addByCode(code) {
     token: (remotes[room] && remotes[room].token) || "",
     reachable: info.reachable !== false,
     batteryTone: info.batteryTone !== false,
+    updatedAt: Date.now(),
   };
   saveRemotes(remotes);
+  if (isLinked()) syncPush();
   return remotes[room];
 }
 
@@ -242,7 +306,7 @@ function dealerOptionsWeb(room, reachableOn, batteryOn) {
     batt.textContent = "Saving…";
     try {
       await sendBatteryToneWeb(room, !bon);
-      const rs = loadRemotes(); if (rs[room]) { rs[room].batteryTone = !bon; saveRemotes(rs); }
+      const rs = loadRemotes(); if (rs[room]) { rs[room].batteryTone = !bon; rs[room].updatedAt = Date.now(); saveRemotes(rs); if (isLinked()) syncPush(); }
       renderRemotes();
     } catch (e) {
       const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message;
@@ -263,7 +327,7 @@ function dealerOptionsWeb(room, reachableOn, batteryOn) {
     reach.textContent = "Saving…";
     try {
       await sendReachableWeb(room, !on);
-      const rs = loadRemotes(); if (rs[room]) { rs[room].reachable = !on; saveRemotes(rs); }
+      const rs = loadRemotes(); if (rs[room]) { rs[room].reachable = !on; rs[room].updatedAt = Date.now(); saveRemotes(rs); if (isLinked()) syncPush(); }
       renderRemotes();
     } catch (e) {
       const m = $("relayMsg"); m.className = "msg error"; m.textContent = e.message;
@@ -296,7 +360,7 @@ function sendToneWeb(room) {
       onJson(m) {
         if (m.type === "hello") c.sendJson({ type: "auth", token, display: -1, tone: true });
         else if (m.type === "toned" || m.type === "configured") fin(true);
-        else if (m.type === "token") { const rs = loadRemotes(); if (rs[room]) { rs[room].token = m.token; saveRemotes(rs); } }
+        else if (m.type === "token") rememberToken(room, m.token);
         else if (m.type === "authfail") fin(false, new Error("Not paired yet. Open it once and enter the PIN, then try the tone."));
       },
       onClose() { fin(false, new Error("The remote isn't online.")); },
@@ -315,7 +379,7 @@ function sendReachableWeb(room, on) {
       onJson(m) {
         if (m.type === "hello") c.sendJson({ type: "auth", token, display: -1, reachable: !!on });
         else if (m.type === "configured" || m.type === "toned") fin(true);
-        else if (m.type === "token") { const rs = loadRemotes(); if (rs[room]) { rs[room].token = m.token; saveRemotes(rs); } }
+        else if (m.type === "token") rememberToken(room, m.token);
         else if (m.type === "authfail") fin(false, new Error("Not paired yet. Open it once and enter the PIN, then try again."));
       },
       onClose() { fin(false, new Error("The remote isn't online.")); },
@@ -334,7 +398,7 @@ function sendBatteryToneWeb(room, on) {
       onJson(m) {
         if (m.type === "hello") c.sendJson({ type: "auth", token, display: -1, batteryTone: !!on });
         else if (m.type === "configured" || m.type === "toned") fin(true);
-        else if (m.type === "token") { const rs = loadRemotes(); if (rs[room]) { rs[room].token = m.token; saveRemotes(rs); } }
+        else if (m.type === "token") rememberToken(room, m.token);
         else if (m.type === "authfail") fin(false, new Error("Not paired yet. Open it once and enter the PIN, then try again."));
       },
       onClose() { fin(false, new Error("The remote isn't online.")); },
@@ -395,8 +459,15 @@ function renderRemotes() {
 function removeRemote(room, name) {
   if (!window.confirm(`Remove "${name}"? You can add it back later with its code.`)) return;
   const remotes = loadRemotes();
-  delete remotes[room];
-  saveRemotes(remotes);
+  if (isLinked()) {
+    // Leave a tombstone so the removal syncs to the dealer's other apps, then push.
+    remotes[room] = { room, deleted: true, updatedAt: Date.now() };
+    saveRemotes(remotes);
+    syncPush();
+  } else {
+    delete remotes[room];
+    saveRemotes(remotes);
+  }
   delete statusState[room];
   renderRemotes();
 }
@@ -407,6 +478,7 @@ async function refreshRemotes(manual = false) {
   if (probing) { if (manual) setTimeout(() => $("refreshBtn").classList.remove("spin"), 400); return; }
   probing = true;
   try {
+    if (isLinked()) { await syncPull(); renderRemotes(); }
     const rooms = Object.keys(loadRemotes());
     await Promise.all(rooms.map(async (room) => { statusState[room] = await probeStatus(room); }));
     // Keep the stored reachable / battery-tone flags current for the Dealer Options menu.
@@ -414,11 +486,13 @@ async function refreshRemotes(manual = false) {
     for (const room of rooms) {
       const st = statusState[room];
       if (st && st.live && rs[room]) {
-        if (rs[room].reachable !== st.reachable) { rs[room].reachable = st.reachable; changed = true; }
-        if (rs[room].batteryTone !== st.batteryTone) { rs[room].batteryTone = st.batteryTone; changed = true; }
+        let c = false;
+        if (rs[room].reachable !== st.reachable) { rs[room].reachable = st.reachable; c = true; }
+        if (rs[room].batteryTone !== st.batteryTone) { rs[room].batteryTone = st.batteryTone; c = true; }
+        if (c) { rs[room].updatedAt = Date.now(); changed = true; }
       }
     }
-    if (changed) saveRemotes(rs);
+    if (changed) { saveRemotes(rs); if (isLinked()) syncPush(); }
     renderRemotes();
   } finally {
     probing = false;
@@ -465,6 +539,60 @@ $("relayMenuBtn").onclick = () => {
   panel.hidden = !panel.hidden;
   $("relayMenuBtn").setAttribute("aria-expanded", String(!panel.hidden));
   if (!panel.hidden) $("relayInput").focus();
+};
+
+// ---------- Dealer Sync menu ----------
+function renderSyncMenu() {
+  const linked = isLinked();
+  $("syncLinked").hidden = !linked;
+  $("syncUnlinked").hidden = linked;
+  $("syncState").textContent = linked ? "Linked. This app shares its remote list with your other apps." : "Not linked.";
+  $("syncState").className = "menuMsg" + (linked ? " ok" : "");
+  if (linked) $("syncCodeShown").value = syncCode();
+}
+$("syncMenuBtn").onclick = () => {
+  const panel = $("syncPanel");
+  panel.hidden = !panel.hidden;
+  $("syncMenuBtn").setAttribute("aria-expanded", String(!panel.hidden));
+  if (!panel.hidden) renderSyncMenu();
+};
+async function linkWith(code, msgOk) {
+  localStorage.setItem("syncCode", code);
+  const msg = $("syncMsg");
+  msg.className = "menuMsg"; msg.textContent = "Linking…";
+  const resp = await syncPush(); // push our current list, then receive the merged one
+  if (!resp) {
+    localStorage.removeItem("syncCode");
+    msg.className = "menuMsg error"; msg.textContent = "Couldn't reach the relay. Check the relay address and try again.";
+    renderSyncMenu(); return;
+  }
+  msg.className = "menuMsg ok"; msg.textContent = msgOk;
+  renderSyncMenu(); renderRemotes(); refreshRemotes();
+}
+$("syncCreateBtn").onclick = () => linkWith(genSyncCode(), "Linked. Copy this code into your other apps.");
+$("syncForm").onsubmit = (e) => {
+  e.preventDefault();
+  const code = $("syncInput").value.trim();
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
+  linkWith(code, "Linked. Your remotes will appear in a moment.");
+};
+$("syncCopyBtn").onclick = () => {
+  const inp = $("syncCodeShown");
+  inp.select();
+  navigator.clipboard && navigator.clipboard.writeText(inp.value).catch(() => {});
+  const m = $("syncMsg"); m.className = "menuMsg ok"; m.textContent = "Code copied.";
+};
+$("syncNowBtn").onclick = async () => {
+  const m = $("syncMsg"); m.className = "menuMsg"; m.textContent = "Syncing…";
+  const resp = await syncPush();
+  m.className = "menuMsg" + (resp ? " ok" : " error");
+  m.textContent = resp ? "Synced." : "Couldn't reach the relay.";
+  renderRemotes(); refreshRemotes();
+};
+$("syncUnlinkBtn").onclick = () => {
+  localStorage.removeItem("syncCode");
+  const m = $("syncMsg"); m.className = "menuMsg"; m.textContent = "Unlinked. This app now keeps its own list.";
+  renderSyncMenu();
 };
 function initRelayInput() {
   const saved = localStorage.getItem("relayUrl");
@@ -661,13 +789,11 @@ class ScreenView {
       }
     } else if (m.type === "token") {
       this.token = m.token;
-      const rs = loadRemotes();
-      if (rs[this.room]) { rs[this.room].token = m.token; saveRemotes(rs); }
+      rememberToken(this.room, m.token);
     } else if (m.type === "ready") {
       if (m.token) { // the main screen's pairing token arrives inside "ready"
         this.token = m.token;
-        const rs = loadRemotes();
-        if (rs[this.room]) { rs[this.room].token = m.token; saveRemotes(rs); }
+        rememberToken(this.room, m.token);
       }
       if (pinDialogView === this) closePinDialog();
       this.realWidth = m.width || 0;

@@ -401,6 +401,52 @@ $("relayMenuBtn").onclick = () => {
   if (!panel.hidden) $("relayInput").focus();
 };
 
+// Dealer Sync (in the Options menu)
+async function renderSyncMenu() {
+  let s = {};
+  try { s = await api("/api/sync"); } catch {}
+  const linked = !!(s && s.linked);
+  $("syncLinked").hidden = !linked;
+  $("syncUnlinked").hidden = linked;
+  $("syncState").textContent = linked ? "Linked. This app shares its remote list with your other apps." : "Not linked.";
+  $("syncState").className = "menuMsg" + (linked ? " ok" : "");
+  if (linked) $("syncCodeShown").value = s.code || "";
+}
+$("syncMenuBtn").onclick = () => {
+  const panel = $("syncPanel");
+  panel.hidden = !panel.hidden;
+  $("syncMenuBtn").setAttribute("aria-expanded", String(!panel.hidden));
+  if (!panel.hidden) renderSyncMenu();
+};
+async function syncAction(body, okText) {
+  const msg = $("syncMsg");
+  msg.className = "menuMsg"; msg.textContent = "Working…";
+  try {
+    const r = await api("/api/sync", body);
+    msg.className = "menuMsg ok"; msg.textContent = okText;
+    await renderSyncMenu();
+    try { renderRelay(await api("/api/relay")); } catch {}
+  } catch (e) {
+    msg.className = "menuMsg error"; msg.textContent = (e && e.message) || "Couldn't reach the relay.";
+    await renderSyncMenu();
+  }
+}
+$("syncCreateBtn").onclick = () => syncAction({ action: "create" }, "Linked. Copy this code into your other apps.");
+$("syncForm").onsubmit = (e) => {
+  e.preventDefault();
+  const code = $("syncInput").value.trim();
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
+  syncAction({ action: "link", code }, "Linked. Your remotes will appear in a moment.");
+};
+$("syncNowBtn").onclick = () => syncAction({ action: "now" }, "Synced.");
+$("syncUnlinkBtn").onclick = () => syncAction({ action: "unlink" }, "Unlinked. This app now keeps its own list.");
+$("syncCopyBtn").onclick = () => {
+  const inp = $("syncCodeShown");
+  inp.select();
+  navigator.clipboard && navigator.clipboard.writeText(inp.value).catch(() => {});
+  const m = $("syncMsg"); m.className = "menuMsg ok"; m.textContent = "Code copied.";
+};
+
 // Dealer Info (in the Options menu)
 let dealerLoaded = false;
 let dealerLogo = ""; // base64 data URL, or ""

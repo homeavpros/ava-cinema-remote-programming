@@ -40,6 +40,28 @@
         <button id="checkUpdateBtn" class="menuItem" role="menuitem"><svg><use href="#i-refresh"/></svg>Check for updates</button>
         <p id="checkUpdateMsg" class="menuMsg" role="status"></p>
         <div class="menuSep"></div>
+        <button id="syncMenuBtn" class="menuItem" role="menuitem" aria-expanded="false"><svg><use href="#i-link"/></svg>Dealer Sync</button>
+        <div id="syncPanel" class="menuPanel" hidden>
+          <p class="menuHint">Link your apps so they share one remote list. Create a code here, then enter it in your other apps (desktop, browser, Android).</p>
+          <p id="syncState" class="menuMsg"></p>
+          <div id="syncLinked" hidden>
+            <div class="inline">
+              <input id="syncCodeShown" readonly autocomplete="off" spellcheck="false" aria-label="Your sync code">
+              <button id="syncCopyBtn" type="button" class="btn secondary small">Copy</button>
+            </div>
+            <button id="syncNowBtn" type="button" class="btn secondary small menuWide">Sync now</button>
+            <button id="syncUnlinkBtn" type="button" class="btn secondary small menuWide">Unlink this app</button>
+          </div>
+          <div id="syncUnlinked">
+            <button id="syncCreateBtn" type="button" class="btn secondary small menuWide">Create a sync code</button>
+            <form id="syncForm" class="inline">
+              <input id="syncInput" placeholder="enter existing code" autocomplete="off" spellcheck="false" aria-label="Enter sync code">
+              <button type="submit" class="btn secondary small">Link</button>
+            </form>
+          </div>
+          <p id="syncMsg" class="menuMsg" role="status"></p>
+        </div>
+        <div class="menuSep"></div>
         <button id="relayMenuBtn" class="menuItem" role="menuitem" aria-expanded="false"><svg><use href="#i-link"/></svg>Use a different relay</button>
         <div id="relayPanel" class="menuPanel" hidden>
           <p class="menuHint">Only needed if you run your own relay. Leave empty to use the built-in one.</p>

@@ -1,8 +1,10 @@
 package com.homeavpros.avadealer
 
 import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -237,4 +239,82 @@ object Relay {
 
     fun sendDealer(ctx: Context, relayBase: String, room: String) =
         sendConfig(ctx, relayBase, room, JSONObject().put("dealer", Store.dealerJson(ctx)))
+
+    // ---------- dealer sync (share the remote list + dealer info across the dealer's apps) ----------
+
+    private fun buildSyncPush(ctx: Context): JSONObject {
+        val all = Store.loadRemotes(ctx)
+        val out = JSONObject()
+        for (room in all.keys()) {
+            val r = all.optJSONObject(room) ?: continue
+            out.put(room, JSONObject()
+                .put("room", room)
+                .put("id", r.optString("id"))
+                .put("name", r.optString("name"))
+                .put("displays", r.optJSONArray("displays") ?: JSONArray())
+                .put("token", r.optString("token"))
+                .put("reachable", r.optBoolean("reachable", true))
+                .put("batteryTone", r.optBoolean("batteryTone", true))
+                .put("updatedAt", r.optLong("updatedAt", System.currentTimeMillis()))
+                .put("deleted", r.optBoolean("deleted", false)))
+        }
+        return out
+    }
+
+    private fun applyMerged(ctx: Context, resp: JSONObject) {
+        val remotes = resp.optJSONObject("remotes") ?: return
+        val local = Store.loadRemotes(ctx)
+        val keys = remotes.keys()
+        while (keys.hasNext()) {
+            val room = keys.next()
+            val e = remotes.optJSONObject(room) ?: continue
+            if (e.optBoolean("deleted", false)) {
+                local.remove(room)
+            } else {
+                local.put(room, JSONObject()
+                    .put("room", room)
+                    .put("id", e.optString("id"))
+                    .put("name", e.optString("name", "AVA Remote"))
+                    .put("displays", Store.normDisplays(e.optJSONArray("displays")))
+                    .put("token", e.optString("token"))
+                    .put("reachable", e.optBoolean("reachable", true))
+                    .put("batteryTone", e.optBoolean("batteryTone", true))
+                    .put("updatedAt", e.optLong("updatedAt", System.currentTimeMillis())))
+            }
+        }
+        Store.putRemotesMap(ctx, local)
+        val dealer = resp.optJSONObject("dealer")
+        if (dealer != null && dealer.optLong("updatedAt", 0) > Store.dealerUpdatedAt(ctx)) {
+            Store.setDealerFromSync(ctx, dealer.optString("name"), dealer.optString("phone"), dealer.optString("email"),
+                dealer.optString("website"), dealer.optString("logo"), dealer.optLong("updatedAt", System.currentTimeMillis()))
+        }
+    }
+
+    /** Push local state (or just pull when [remotes] is empty). Returns true on success. */
+    private fun syncCall(ctx: Context, relayBase: String, remotes: JSONObject): Boolean {
+        val code = Store.syncCode(ctx)
+        if (code.isEmpty()) return false
+        val body = JSONObject().put("code", code).put("remotes", remotes)
+        if (Store.hasDealer(ctx)) body.put("dealer", Store.dealerJson(ctx))
+        val req = Request.Builder().url("$relayBase/sync")
+            .post(body.toString().toRequestBody("application/json".toMediaType()))
+            .build()
+        return try {
+            client.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return false
+                val resp = JSONObject(r.body?.string() ?: "{}")
+                applyMerged(ctx, resp)
+                true
+            }
+        } catch (_: Exception) { false }
+    }
+
+    fun syncPush(ctx: Context, relayBase: String): Boolean = syncCall(ctx, relayBase, buildSyncPush(ctx))
+    fun syncPull(ctx: Context, relayBase: String): Boolean = syncCall(ctx, relayBase, JSONObject())
+
+    /** Push in the background, ignoring the result (used after local changes). */
+    fun syncPushAsync(ctx: Context, relayBase: String) {
+        if (!Store.isLinked(ctx)) return
+        Thread { try { syncPush(ctx, relayBase) } catch (_: Exception) {} }.start()
+    }
 }

@@ -138,10 +138,10 @@ class ScreenView(
                 if (display == 0) onNeedPin(this, m.optString("reason") == "wrong-pin")
                 else main.postDelayed({ if (conn != null) { token = Store.getToken(activity, room); auth() } }, 1500)
             }
-            "token" -> { token = m.optString("token"); Store.setToken(activity, room, token) }
+            "token" -> { token = m.optString("token"); Store.setToken(activity, room, token); Relay.syncPushAsync(activity, relayBase) }
             "ready" -> {
                 val t = m.optString("token")
-                if (t.isNotEmpty()) { token = t; Store.setToken(activity, room, t) }
+                if (t.isNotEmpty()) { token = t; Store.setToken(activity, room, t); Relay.syncPushAsync(activity, relayBase) }
                 streamW = m.optInt("width", 0)
                 streamH = m.optInt("height", 0)
                 if (display == 0) onName(m.optString("name", m.optString("deviceName", "")))

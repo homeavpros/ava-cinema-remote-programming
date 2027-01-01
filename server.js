@@ -613,19 +613,27 @@ function sendBatteryTone(serial, on) {
 async function forgetRemote(id) {
   const all = knownRemotes();
   if (!all[id]) return false;
-  delete all[id];
+  if (syncLinked()) {
+    // Leave a tombstone so the removal reaches the dealer's other apps on the next push.
+    all[id] = { ...all[id], deleted: true, updatedAt: Date.now() };
+  } else {
+    delete all[id];
+  }
   await writeFile(knownRemotesFile(), JSON.stringify(all, null, 2));
   companions.delete(id);
   relayErrors.delete(id);
+  if (syncLinked()) syncPush().catch(() => {});
   return true;
 }
 async function rememberRemote(id, info) {
   if (!id || !/^[a-f0-9]{32}$/.test(info.room || "")) return;
   const all = knownRemotes();
   const prev = all[id] || {};
-  if (prev.room === info.room && prev.name === info.name && JSON.stringify(prev.displays) === JSON.stringify(info.displays)) return;
-  all[id] = { name: info.name, room: info.room, displays: info.displays || prev.displays || [{ id: 0, width: 0, height: 0 }] };
+  if (prev.room === info.room && prev.name === info.name && JSON.stringify(prev.displays) === JSON.stringify(info.displays) && !prev.deleted) return;
+  all[id] = { name: info.name, room: info.room, displays: info.displays || prev.displays || [{ id: 0, width: 0, height: 0 }],
+    reachable: prev.reachable !== false, batteryTone: prev.batteryTone !== false, updatedAt: Date.now() };
   await writeFile(knownRemotesFile(), JSON.stringify(all, null, 2));
+  if (syncLinked()) syncPush().catch(() => {});
 }
 
 function relayStream(room) {
@@ -932,6 +940,8 @@ async function saveToken(id, token) {
   all[id] = token;
   await writeFile(tokenFile(), JSON.stringify(all, null, 2));
   markUsed(id);
+  // Share the pairing token so the dealer's other apps can open this remote without re-entering the PIN.
+  if (syncLinked()) touchRemoteAndPush(id, {});
 }
 
 // A saved pairing is forgotten after 10 minutes without being connected to that remote,
@@ -983,6 +993,102 @@ function forgetPairing(id) {
 }
 // Clean up expired pairings once a minute
 setInterval(() => { for (const id of Object.keys(loadTokens())) validToken(id); }, 60 * 1000).unref?.();
+
+// ---------- Dealer Sync: share the remote list + dealer info with the dealer's other apps ----------
+function syncFile() { return tsFile("sync.json"); }
+function syncState() { try { return JSON.parse(readFileSync(syncFile(), "utf8")) || {}; } catch { return {}; } }
+function writeSyncState(s) { try { writeFileSync(syncFile(), JSON.stringify(s, null, 2)); } catch {} }
+function syncCode() { return syncState().code || ""; }
+function syncLinked() { return !!syncCode(); }
+function setSyncCode(code) { const s = syncState(); s.code = code; writeSyncState(s); }
+function clearSyncCode() { const s = syncState(); delete s.code; writeSyncState(s); }
+function dealerUpdatedAt() { return Number(syncState().dealerUpdatedAt) || 0; }
+function genSyncCode() {
+  const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  let s = ""; for (let i = 0; i < 24; i++) s += a[Math.floor(Math.random() * a.length)];
+  return s;
+}
+const doFetchJson = (url, obj) => (electron?.net?.fetch ? electron.net.fetch : fetch)(url, {
+  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(obj), cache: "no-store",
+});
+
+function buildSyncPush() {
+  const all = knownRemotes();
+  const tokens = loadTokens();
+  const out = {};
+  for (const [id, r] of Object.entries(all)) {
+    if (!r || !r.room) continue;
+    out[r.room] = {
+      room: r.room, id, name: r.name || "", displays: r.displays || [],
+      token: tokens[id] || r.token || "",
+      reachable: r.reachable !== false, batteryTone: r.batteryTone !== false,
+      updatedAt: r.updatedAt || Date.now(), deleted: r.deleted === true,
+    };
+  }
+  return out;
+}
+
+async function applyMerged(resp) {
+  if (!resp || !resp.remotes) return;
+  const all = knownRemotes();
+  const tokens = loadTokens();
+  const used = loadUsed();
+  let tokensChanged = false;
+  for (const room of Object.keys(resp.remotes)) {
+    const e = resp.remotes[room];
+    const id = String(e.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+    if (!id) continue;
+    if (e.deleted) {
+      delete all[id];
+      if (tokens[id]) { delete tokens[id]; delete used[id]; tokensChanged = true; }
+      continue;
+    }
+    all[id] = {
+      name: e.name || "AVA Remote", room: e.room, displays: e.displays || [{ id: 0, width: 0, height: 0 }],
+      reachable: e.reachable !== false, batteryTone: e.batteryTone !== false, updatedAt: e.updatedAt || Date.now(),
+    };
+    if (e.token && tokens[id] !== e.token) { tokens[id] = e.token; used[id] = Date.now(); tokensChanged = true; }
+  }
+  try { writeFileSync(knownRemotesFile(), JSON.stringify(all, null, 2)); } catch {}
+  if (tokensChanged) {
+    try { writeFileSync(tokenFile(), JSON.stringify(tokens, null, 2)); } catch {}
+    try { writeFileSync(usedFile(), JSON.stringify(used, null, 2)); } catch {}
+  }
+  if (resp.dealer && (Number(resp.dealer.updatedAt) || 0) > dealerUpdatedAt()) {
+    const d = resp.dealer;
+    try {
+      writeFileSync(dealerFile(), JSON.stringify({ name: d.name || "", phone: d.phone || "", email: d.email || "", website: d.website || "", logo: d.logo || "" }, null, 2));
+      const s = syncState(); s.dealerUpdatedAt = Number(d.updatedAt) || Date.now(); writeSyncState(s);
+    } catch {}
+  }
+}
+
+async function syncCall(remotes) {
+  const code = syncCode();
+  if (!code) return null;
+  const base = relayUrl().replace(/\/+$/, "");
+  const d = loadDealer();
+  const dealer = dealerHasInfo(d) ? { ...d, updatedAt: dealerUpdatedAt() || Date.now() } : undefined;
+  try {
+    const r = await doFetchJson(base + "/sync", { code, remotes, dealer });
+    if (!r.ok) return null;
+    const resp = await r.json();
+    await applyMerged(resp);
+    return resp;
+  } catch { return null; }
+}
+const syncPush = () => syncCall(buildSyncPush());
+const syncPull = () => syncCall({});
+
+// Mark a remote's entry changed (so the next push wins) and push when linked.
+function touchRemoteAndPush(id, patch) {
+  const all = knownRemotes();
+  if (all[id]) { Object.assign(all[id], patch || {}, { updatedAt: Date.now() }); try { writeFileSync(knownRemotesFile(), JSON.stringify(all, null, 2)); } catch {} }
+  if (syncLinked()) syncPush().catch(() => {});
+}
+
+// Pull on startup so a freshly-linked machine fills in right away
+setTimeout(() => { if (syncLinked()) syncPull().catch(() => {}); }, 1500);
 
 class CompanionSession {
   constructor(ws, companion, displayId = 0) {
@@ -1302,8 +1408,11 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/relay/reachable") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       const { serial, on } = await readBody(req);
-      try { await sendReachable(String(serial || ""), !!on); return sendJson(res, 200, { ok: true, on: !!on }); }
-      catch (e) { return sendJson(res, 400, { error: e.message }); }
+      try {
+        await sendReachable(String(serial || ""), !!on);
+        touchRemoteAndPush(String(serial || "").replace(/^companion:/, ""), { reachable: !!on });
+        return sendJson(res, 200, { ok: true, on: !!on });
+      } catch (e) { return sendJson(res, 400, { error: e.message }); }
     }
     if (req.method === "GET" && url.pathname === "/api/dealer") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
@@ -1322,6 +1431,8 @@ const server = createServer(async (req, res) => {
         logo,
       };
       await writeFile(dealerFile(), JSON.stringify(info, null, 2));
+      { const s = syncState(); s.dealerUpdatedAt = Date.now(); writeSyncState(s); }
+      if (syncLinked()) syncPush().catch(() => {});
       let pushed = 0;
       try { pushed = await pushDealerToAll(info); } catch {}
       return sendJson(res, 200, { ok: true, pushed, ...info });
@@ -1329,8 +1440,26 @@ const server = createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/api/relay/batteryTone") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
       const { serial, on } = await readBody(req);
-      try { await sendBatteryTone(String(serial || ""), !!on); return sendJson(res, 200, { ok: true, on: !!on }); }
+      try { await sendBatteryTone(String(serial || ""), !!on); touchRemoteAndPush(String(serial || "").replace(/^companion:/, ""), { batteryTone: !!on }); return sendJson(res, 200, { ok: true, on: !!on }); }
       catch (e) { return sendJson(res, 400, { error: e.message }); }
+    }
+    if (url.pathname === "/api/sync") {
+      if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
+      if (req.method === "GET") return sendJson(res, 200, { linked: syncLinked(), code: syncCode() });
+      if (req.method === "POST") {
+        const { action, code } = await readBody(req);
+        if (action === "unlink") { clearSyncCode(); return sendJson(res, 200, { linked: false }); }
+        if (action === "now") { const resp = await syncPush(); return sendJson(res, 200, { ok: !!resp, linked: syncLinked(), code: syncCode() }); }
+        if (action === "create" || action === "link") {
+          const c = action === "create" ? genSyncCode() : String(code || "").trim();
+          if (!/^[A-Za-z0-9_-]{16,64}$/.test(c)) return sendJson(res, 400, { error: "That doesn't look like a sync code." });
+          setSyncCode(c);
+          const resp = await syncPush();
+          if (!resp) { clearSyncCode(); return sendJson(res, 400, { error: "Couldn't reach the relay. Check the relay address and try again." }); }
+          return sendJson(res, 200, { linked: true, code: c });
+        }
+        return sendJson(res, 400, { error: "Unknown action." });
+      }
     }
     if (req.method === "POST" && url.pathname === "/api/relay/remove") {
       if (!sameOrigin(req)) return sendJson(res, 403, { error: "Forbidden" });
@@ -1399,8 +1528,9 @@ const server = createServer(async (req, res) => {
         probeRelayRemotes();
       }
       const u = relayUrl();
+      if (syncLinked()) await syncPull().catch(() => {});   // bring in remotes added on the dealer's other apps
       touchPairings(liveCompanions().map((c) => c.id));   // keep online remotes' pairing from going idle-stale
-      const remotes = Object.entries(knownRemotes()).map(([id, r]) => {
+      const remotes = Object.entries(knownRemotes()).filter(([, r]) => !r.deleted).map(([id, r]) => {
         const c = companions.get(id);
         const live = !!(c && Date.now() - c.seen < 20000);
         const online = live && companionOnline(c);

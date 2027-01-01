@@ -37,12 +37,15 @@ object Store {
     private fun saveRemotes(ctx: Context, o: JSONObject) =
         prefs(ctx).edit().putString("remotes", o.toString()).apply()
 
-    fun remote(ctx: Context, room: String): JSONObject? = loadRemotes(ctx).optJSONObject(room)
+    fun remote(ctx: Context, room: String): JSONObject? {
+        val r = loadRemotes(ctx).optJSONObject(room)
+        return if (r != null && !r.optBoolean("deleted", false)) r else null
+    }
 
     fun remoteList(ctx: Context): List<JSONObject> {
         val o = loadRemotes(ctx)
         val out = ArrayList<JSONObject>()
-        for (k in o.keys()) o.optJSONObject(k)?.let { out.add(it) }
+        for (k in o.keys()) o.optJSONObject(k)?.let { if (!it.optBoolean("deleted", false)) out.add(it) }
         return out
     }
 
@@ -74,28 +77,45 @@ object Store {
             .put("token", prev?.optString("token") ?: "")
             .put("reachable", reachable)
             .put("batteryTone", batteryTone)
+            .put("updatedAt", System.currentTimeMillis())
         all.put(room, rem)
         saveRemotes(ctx, all)
         return rem
     }
 
+    /** When linked, leave a tombstone so the removal syncs; otherwise delete outright. */
     fun removeRemote(ctx: Context, room: String) {
         val all = loadRemotes(ctx)
-        all.remove(room)
+        if (isLinked(ctx)) {
+            all.put(room, JSONObject().put("room", room).put("deleted", true).put("updatedAt", System.currentTimeMillis()))
+        } else {
+            all.remove(room)
+        }
         saveRemotes(ctx, all)
     }
 
-    fun getToken(ctx: Context, room: String): String = remote(ctx, room)?.optString("token") ?: ""
+    fun getToken(ctx: Context, room: String): String = loadRemotes(ctx).optJSONObject(room)?.optString("token") ?: ""
 
     fun setToken(ctx: Context, room: String, token: String) {
         val all = loadRemotes(ctx)
-        all.optJSONObject(room)?.let { it.put("token", token); saveRemotes(ctx, all) }
+        all.optJSONObject(room)?.let { it.put("token", token); it.put("updatedAt", System.currentTimeMillis()); saveRemotes(ctx, all) }
     }
 
     fun setFlag(ctx: Context, room: String, key: String, value: Boolean) {
         val all = loadRemotes(ctx)
-        all.optJSONObject(room)?.let { it.put(key, value); saveRemotes(ctx, all) }
+        all.optJSONObject(room)?.let { it.put(key, value); it.put("updatedAt", System.currentTimeMillis()); saveRemotes(ctx, all) }
     }
+
+    /** Replace the whole remotes map (used after a sync merge). */
+    fun putRemotesMap(ctx: Context, o: JSONObject) = saveRemotes(ctx, o)
+
+    // ---------- dealer sync code ----------
+    fun syncCode(ctx: Context): String = prefs(ctx).getString("syncCode", "") ?: ""
+    fun isLinked(ctx: Context): Boolean = syncCode(ctx).isNotEmpty()
+    fun setSyncCode(ctx: Context, code: String) = prefs(ctx).edit().putString("syncCode", code).apply()
+    fun clearSyncCode(ctx: Context) = prefs(ctx).edit().remove("syncCode").apply()
+    fun dealerUpdatedAt(ctx: Context): Long = prefs(ctx).getLong("dealerUpdatedAt", 0L)
+    fun setDealerUpdatedAt(ctx: Context, t: Long) = prefs(ctx).edit().putLong("dealerUpdatedAt", t).apply()
 
     // ---------- dealer contact info (pushed to remotes) ----------
 
@@ -115,6 +135,19 @@ object Store {
             .putString("dealerEmail", email.trim())
             .putString("dealerWebsite", website.trim())
             .putString("dealerLogo", logo)
+            .putLong("dealerUpdatedAt", System.currentTimeMillis())
+            .apply()
+    }
+
+    /** Store a dealer blob received from sync (no updatedAt bump beyond the given time). */
+    fun setDealerFromSync(ctx: Context, name: String, phone: String, email: String, website: String, logo: String, updatedAt: Long) {
+        prefs(ctx).edit()
+            .putString("dealerName", name.trim())
+            .putString("dealerPhone", phone.trim())
+            .putString("dealerEmail", email.trim())
+            .putString("dealerWebsite", website.trim())
+            .putString("dealerLogo", logo)
+            .putLong("dealerUpdatedAt", updatedAt)
             .apply()
     }
 
@@ -124,4 +157,5 @@ object Store {
         .put("email", dealerEmail(ctx))
         .put("website", dealerWebsite(ctx))
         .put("logo", dealerLogo(ctx))
+        .put("updatedAt", if (dealerUpdatedAt(ctx) > 0) dealerUpdatedAt(ctx) else System.currentTimeMillis())
 }

@@ -1,13 +1,13 @@
 {
-  "version": "3.34.0",
+  "version": "3.35.0",
   "minShell": "2.2.0",
-  "notes": "Push dealer info to a remote whenever the desktop connects to it",
+  "notes": "Dealer Sync: link your desktop, browser and Android apps to share one remote list",
   "files": {
-    "server.js": "eb6d23879ff6638287781acb1c0e93aaa60ae26146fd05b238bc6247fe52c037",
-    "package.json": "b06f9767f9ef24abebf9f4a08f6f19bb3e3818e01f4c0ac4bb0dc643185e1918",
-    "public/app.js": "bc4b36310fbab9e719909afa4bb3baba1f936ec1b0bfdd8c199e3db18b3e0362",
+    "server.js": "be672c6f6e069aa977bbd37f8ef72bd06d662501ba966d909218da1aeab2de98",
+    "package.json": "d073d0d7a6a8465cf4a4ec7432b5cf0bf71fa296cd24ca790180aab529dfd33f",
+    "public/app.js": "8619363b22665d2039d07243a3ed851cc7c9bf614bb87c26250e31886f1d8f23",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "2a7829e3e97e44eb1298383fae4d2d9090e8343ffb68a845bc7376c3a78746fe",
+    "public/index.html": "f67765652e3da97245283c9d191b3d2ba41f0ca9a2952f9f69190a6ffd34af1b",
     "public/style.css": "e1eef0d031f40d5b2c1b3216ee41d9b503e0ac73ecc30e5326f647d4eaa2232b"
   }
 }
