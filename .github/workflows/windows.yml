@@ -1,0 +1,45 @@
+name: Build desktop app for Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "main.js"
+      - "server.js"
+      - "public/**"
+      - "build/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install
+        run: npm install --no-audit --no-fund
+
+      - name: Build the Windows installer (NSIS, x64)
+        env:
+          RM_EXTRACT_UNINSTALLER: "1"
+        run: npx electron-builder --win nsis --x64 --publish never
+
+      - name: Publish to the "windows-latest" release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          EXE=$(ls dist/*Setup*.exe | head -1)
+          cp "$EXE" AVA-Cinema-Remote-Companion-Desktop-Setup.exe
+          gh release view windows-latest >/dev/null 2>&1 || \
+            gh release create windows-latest --title "AVA Cinema Remote Companion Desktop (Windows)" \
+              --notes "Download AVA-Cinema-Remote-Companion-Desktop-Setup.exe below. Windows 10/11, 64-bit."
+          gh release upload windows-latest AVA-Cinema-Remote-Companion-Desktop-Setup.exe --clobber
