@@ -55,7 +55,7 @@
           <div id="syncUnlinked">
             <button id="syncCreateBtn" type="button" class="btn secondary small menuWide">Create a sync code</button>
             <form id="syncForm" class="inline">
-              <input id="syncInput" placeholder="enter 8-digit code" autocomplete="off" spellcheck="false" aria-label="Enter sync code">
+              <input id="syncInput" placeholder="enter 8-character code" autocomplete="off" spellcheck="false" aria-label="Enter sync code">
               <button type="submit" class="btn secondary small">Link</button>
             </form>
           </div>
@@ -180,6 +180,17 @@
           <button type="submit" id="pinDialogPair" class="btn primary">Connect</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="confirmDialog" class="dialogBackdrop" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirmDialogTitle">
+      <h3 id="confirmDialogTitle">Remove remote?</h3>
+      <p class="dialogText" id="confirmDialogText">This can't be undone.</p>
+      <div class="dialogButtons">
+        <button type="button" id="confirmDialogCancel" class="btn secondary">Cancel</button>
+        <button type="button" id="confirmDialogOk" class="btn primary">Remove</button>
+      </div>
     </div>
   </div>
   <script src="/app.js"></script>

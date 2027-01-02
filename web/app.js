@@ -59,11 +59,16 @@ function setMsg(text, kind = "") {
 function syncCode() { return localStorage.getItem("syncCode") || ""; }
 function isLinked() { return !!syncCode(); }
 function genSyncCode() {
+  const up = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", lo = "abcdefghijklmnopqrstuvwxyz", dg = "0123456789", sy = "!@#$%&*?+=_-";
+  const all = up + lo + dg + sy;
   const rnd = (typeof crypto !== "undefined" && crypto.getRandomValues)
-    ? () => crypto.getRandomValues(new Uint32Array(1))[0]
-    : () => Math.floor(Math.random() * 4294967296);
-  let s = ""; for (let i = 0; i < 8; i++) s += (rnd() % 10);
-  return s;
+    ? (n) => crypto.getRandomValues(new Uint32Array(1))[0] % n
+    : (n) => Math.floor(Math.random() * n);
+  const pick = (s) => s[rnd(s.length)];
+  const chars = [pick(up), pick(lo), pick(dg), pick(sy)]; // at least one of each kind
+  for (let i = 4; i < 8; i++) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) { const j = rnd(i + 1); [chars[i], chars[j]] = [chars[j], chars[i]]; }
+  return chars.join("");
 }
 function dealerBlob() { try { return JSON.parse(localStorage.getItem("dealerBlob") || "null"); } catch { return null; } }
 function setDealerBlob(d) { if (d) localStorage.setItem("dealerBlob", JSON.stringify(d)); }
@@ -461,8 +466,33 @@ function renderRemotes() {
   msgEl.textContent = !remotes.length ? "" : !restRemotes.length ? "All your remotes are online." : "";
 }
 
+// Styled verify popup (used before destructive actions like removing a remote)
+function confirmDialog(title, text, okLabel, onOk) {
+  const back = $("confirmDialog");
+  $("confirmDialogTitle").textContent = title;
+  $("confirmDialogText").textContent = text;
+  const okBtn = $("confirmDialogOk");
+  const cancelBtn = $("confirmDialogCancel");
+  okBtn.textContent = okLabel || "OK";
+  const close = () => {
+    back.hidden = true;
+    okBtn.onclick = null; cancelBtn.onclick = null; back.onclick = null;
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  okBtn.onclick = () => { close(); onOk(); };
+  cancelBtn.onclick = close;
+  back.onclick = (e) => { if (e.target === back) close(); };
+  document.addEventListener("keydown", onKey);
+  back.hidden = false;
+  okBtn.focus();
+}
+
 function removeRemote(room, name) {
-  if (!window.confirm(`Remove "${name}"? You can add it back later with its code.`)) return;
+  confirmDialog(`Remove "${name}"?`, `You can add it back later with its code.`, "Remove", () => doRemoveRemote(room, name));
+}
+
+function doRemoveRemote(room, name) {
   const remotes = loadRemotes();
   if (isLinked()) {
     // Leave a tombstone so the removal syncs to the dealer's other apps, then push.
@@ -578,7 +608,7 @@ $("syncCreateBtn").onclick = () => linkWith(genSyncCode(), "Linked. Copy this co
 $("syncForm").onsubmit = (e) => {
   e.preventDefault();
   const code = $("syncInput").value.trim();
-  if (!/^(\d{8}|[A-Za-z0-9_-]{16,64})$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
+  if (!/^([A-Za-z0-9!@#$%&*?+=_-]{8}|[A-Za-z0-9_-]{16,64})$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
   linkWith(code, "Linked. Your remotes will appear in a moment.");
 };
 $("syncCopyBtn").onclick = () => {

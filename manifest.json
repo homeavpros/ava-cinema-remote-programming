@@ -1,13 +1,13 @@
 {
-  "version": "3.36.0",
+  "version": "3.37.0",
   "minShell": "2.2.0",
-  "notes": "Dealer Sync codes are now 8 digits (existing codes still work).",
+  "notes": "Sync codes now use letters, numbers and symbols. Removing a remote asks you to confirm first.",
   "files": {
-    "server.js": "f4cf3cf731c7cc93174b46aea74a830fa2c58d1ef94c84bee4b1c17b55c9ff22",
-    "package.json": "675e6b5f22c5242db17f52c3f071cf4576b1ef9dc2cc3b1fae3e911bfff30a84",
-    "public/app.js": "238104719db4cdb43cccf7a1e88de8fdf4bec18d180eb0b8d5cf62d47d80b635",
+    "server.js": "a0e9d87637defae9f0a84194f28dcba1dd784fc09422ef1b656ef05e75607cf9",
+    "package.json": "edeb023ea8c818e6d0c5dd03d01b37690f8eac5149e60e98ea21629794b42545",
+    "public/app.js": "bf094a6ec2a259b71883578644584873fbeac44201b74c66c6f89958e1dd8fcf",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "282a55ced46177cffeaf207d003e1363a9504482f5a8e6d6523f760021f55b12",
+    "public/index.html": "abac99292f7099a176857f107543cbac49d3921bd6efab9bfac9a7d6f2b81bb1",
     "public/style.css": "e1eef0d031f40d5b2c1b3216ee41d9b503e0ac73ecc30e5326f647d4eaa2232b"
   }
 }

@@ -14,7 +14,7 @@ const ROOM_RE = /^[a-f0-9]{32}$/;
 const CONN_RE = /^[A-Za-z0-9]{8,40}$/;
 const CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/; // "add a remote" codes, e.g. K7QM2XPA
 const CODE_TTL = 15 * 60 * 1000;
-const SYNC_CODE_RE = /^(\d{8}|[A-Za-z0-9_-]{16,64})$/; // dealer "sync code" (8-digit; legacy 16-64 char still accepted)
+const SYNC_CODE_RE = /^([A-Za-z0-9!@#$%&*?+=_-]{8}|[A-Za-z0-9_-]{16,64})$/; // dealer "sync code" (8-char mixed; legacy 16-64 char still accepted)
 
 const CORS = {
   "access-control-allow-origin": "*",

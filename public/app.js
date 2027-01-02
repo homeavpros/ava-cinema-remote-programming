@@ -300,10 +300,34 @@ function renderRelay(r) {
     : !notOnline.length ? "All your remotes are online." : "";
 }
 
-async function removeRemote(id, name) {
+// Styled verify popup (used before destructive actions like removing a remote)
+function confirmDialog(title, text, okLabel, onOk) {
+  const back = $("confirmDialog");
+  $("confirmDialogTitle").textContent = title;
+  $("confirmDialogText").textContent = text;
+  const okBtn = $("confirmDialogOk");
+  const cancelBtn = $("confirmDialogCancel");
+  okBtn.textContent = okLabel || "OK";
+  const close = () => {
+    back.hidden = true;
+    okBtn.onclick = null; cancelBtn.onclick = null; back.onclick = null;
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  okBtn.onclick = () => { close(); onOk(); };
+  cancelBtn.onclick = close;
+  back.onclick = (e) => { if (e.target === back) close(); };
+  document.addEventListener("keydown", onKey);
+  back.hidden = false;
+  okBtn.focus();
+}
+
+function removeRemote(id, name) {
   if (!id) return;
-  const ok = window.confirm(`Remove "${name}" from this computer? You can add it back later with its code.`);
-  if (!ok) return;
+  confirmDialog(`Remove "${name}"?`, `This removes it from this computer. You can add it back later with its code.`, "Remove", () => doRemoveRemote(id));
+}
+
+async function doRemoveRemote(id) {
   try {
     await api("/api/relay/remove", { id });
     refreshRelay();
@@ -435,7 +459,7 @@ $("syncCreateBtn").onclick = () => syncAction({ action: "create" }, "Linked. Cop
 $("syncForm").onsubmit = (e) => {
   e.preventDefault();
   const code = $("syncInput").value.trim();
-  if (!/^(\d{8}|[A-Za-z0-9_-]{16,64})$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
+  if (!/^([A-Za-z0-9!@#$%&*?+=_-]{8}|[A-Za-z0-9_-]{16,64})$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
   syncAction({ action: "link", code }, "Linked. Your remotes will appear in a moment.");
 };
 $("syncNowBtn").onclick = () => syncAction({ action: "now" }, "Synced.");
