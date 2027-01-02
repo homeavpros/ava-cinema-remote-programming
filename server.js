@@ -1004,8 +1004,7 @@ function setSyncCode(code) { const s = syncState(); s.code = code; writeSyncStat
 function clearSyncCode() { const s = syncState(); delete s.code; writeSyncState(s); }
 function dealerUpdatedAt() { return Number(syncState().dealerUpdatedAt) || 0; }
 function genSyncCode() {
-  const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  let s = ""; for (let i = 0; i < 24; i++) s += a[Math.floor(Math.random() * a.length)];
+  let s = ""; for (let i = 0; i < 8; i++) s += Math.floor(Math.random() * 10);
   return s;
 }
 const doFetchJson = (url, obj) => (electron?.net?.fetch ? electron.net.fetch : fetch)(url, {
@@ -1452,7 +1451,7 @@ const server = createServer(async (req, res) => {
         if (action === "now") { const resp = await syncPush(); return sendJson(res, 200, { ok: !!resp, linked: syncLinked(), code: syncCode() }); }
         if (action === "create" || action === "link") {
           const c = action === "create" ? genSyncCode() : String(code || "").trim();
-          if (!/^[A-Za-z0-9_-]{16,64}$/.test(c)) return sendJson(res, 400, { error: "That doesn't look like a sync code." });
+          if (!/^(\d{8}|[A-Za-z0-9_-]{16,64})$/.test(c)) return sendJson(res, 400, { error: "That doesn't look like a sync code." });
           setSyncCode(c);
           const resp = await syncPush();
           if (!resp) { clearSyncCode(); return sendJson(res, 400, { error: "Couldn't reach the relay. Check the relay address and try again." }); }

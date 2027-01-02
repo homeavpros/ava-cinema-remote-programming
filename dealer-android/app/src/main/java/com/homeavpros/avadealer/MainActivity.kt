@@ -676,9 +676,8 @@ class MainActivity : Activity() {
     // ---------- dealer sync page ----------
 
     private fun genSyncCode(): String {
-        val a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
-        val sb = StringBuilder(24); val r = java.util.Random()
-        for (i in 0 until 24) sb.append(a[r.nextInt(a.length)])
+        val sb = StringBuilder(8); val r = java.security.SecureRandom()
+        for (i in 0 until 8) sb.append(r.nextInt(10))
         return sb.toString()
     }
 
@@ -707,11 +706,11 @@ class MainActivity : Activity() {
 
         syncUnlinkedBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
         syncUnlinkedBox.addView(button("Create a sync code", primary = false) { syncActionAsync("create", genSyncCode()) })
-        syncInput = input("enter existing code")
+        syncInput = input("enter 8-digit code")
         syncUnlinkedBox.addView(syncInput)
         syncUnlinkedBox.addView(button("Link with code", primary = false) {
             val code = syncInput.text.toString().trim()
-            if (!Regex("^[A-Za-z0-9_-]{16,64}$").matches(code)) { syncMsg.setTextColor(amber); syncMsg.text = "That doesn't look like a sync code." }
+            if (!Regex("^(\\d{8}|[A-Za-z0-9_-]{16,64})$").matches(code)) { syncMsg.setTextColor(amber); syncMsg.text = "That doesn't look like a sync code." }
             else syncActionAsync("link", code)
         })
         c.addView(syncUnlinkedBox)

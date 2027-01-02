@@ -435,7 +435,7 @@ $("syncCreateBtn").onclick = () => syncAction({ action: "create" }, "Linked. Cop
 $("syncForm").onsubmit = (e) => {
   e.preventDefault();
   const code = $("syncInput").value.trim();
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
+  if (!/^(\d{8}|[A-Za-z0-9_-]{16,64})$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
   syncAction({ action: "link", code }, "Linked. Your remotes will appear in a moment.");
 };
 $("syncNowBtn").onclick = () => syncAction({ action: "now" }, "Synced.");

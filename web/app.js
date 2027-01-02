@@ -59,8 +59,10 @@ function setMsg(text, kind = "") {
 function syncCode() { return localStorage.getItem("syncCode") || ""; }
 function isLinked() { return !!syncCode(); }
 function genSyncCode() {
-  const a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  let s = ""; for (let i = 0; i < 24; i++) s += a[Math.floor(Math.random() * a.length)];
+  const rnd = (typeof crypto !== "undefined" && crypto.getRandomValues)
+    ? () => crypto.getRandomValues(new Uint32Array(1))[0]
+    : () => Math.floor(Math.random() * 4294967296);
+  let s = ""; for (let i = 0; i < 8; i++) s += (rnd() % 10);
   return s;
 }
 function dealerBlob() { try { return JSON.parse(localStorage.getItem("dealerBlob") || "null"); } catch { return null; } }
@@ -576,7 +578,7 @@ $("syncCreateBtn").onclick = () => linkWith(genSyncCode(), "Linked. Copy this co
 $("syncForm").onsubmit = (e) => {
   e.preventDefault();
   const code = $("syncInput").value.trim();
-  if (!/^[A-Za-z0-9_-]{16,64}$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
+  if (!/^(\d{8}|[A-Za-z0-9_-]{16,64})$/.test(code)) { const m = $("syncMsg"); m.className = "menuMsg error"; m.textContent = "That doesn't look like a sync code."; return; }
   linkWith(code, "Linked. Your remotes will appear in a moment.");
 };
 $("syncCopyBtn").onclick = () => {

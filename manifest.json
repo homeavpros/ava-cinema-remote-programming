@@ -1,13 +1,13 @@
 {
-  "version": "3.35.0",
+  "version": "3.36.0",
   "minShell": "2.2.0",
-  "notes": "Dealer Sync: link your desktop, browser and Android apps to share one remote list",
+  "notes": "Dealer Sync codes are now 8 digits (existing codes still work).",
   "files": {
-    "server.js": "be672c6f6e069aa977bbd37f8ef72bd06d662501ba966d909218da1aeab2de98",
-    "package.json": "d073d0d7a6a8465cf4a4ec7432b5cf0bf71fa296cd24ca790180aab529dfd33f",
-    "public/app.js": "8619363b22665d2039d07243a3ed851cc7c9bf614bb87c26250e31886f1d8f23",
+    "server.js": "f4cf3cf731c7cc93174b46aea74a830fa2c58d1ef94c84bee4b1c17b55c9ff22",
+    "package.json": "675e6b5f22c5242db17f52c3f071cf4576b1ef9dc2cc3b1fae3e911bfff30a84",
+    "public/app.js": "238104719db4cdb43cccf7a1e88de8fdf4bec18d180eb0b8d5cf62d47d80b635",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "f67765652e3da97245283c9d191b3d2ba41f0ca9a2952f9f69190a6ffd34af1b",
+    "public/index.html": "282a55ced46177cffeaf207d003e1363a9504482f5a8e6d6523f760021f55b12",
     "public/style.css": "e1eef0d031f40d5b2c1b3216ee41d9b503e0ac73ecc30e5326f647d4eaa2232b"
   }
 }
