@@ -27,6 +27,9 @@ object RelayClient {
     private val http = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
+        // Keep the relay legs alive while idle (e.g. an incoming file transfer while not sharing, so
+        // no video is flowing) so they aren't dropped mid-transfer.
+        .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
     @Volatile private var running = false

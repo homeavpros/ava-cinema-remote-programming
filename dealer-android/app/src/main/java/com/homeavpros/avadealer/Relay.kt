@@ -28,6 +28,9 @@ object Relay {
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
+        // Keep the relay WebSocket alive while it's idle — e.g. while the file picker is open, or
+        // during backpressure on a large send — so it isn't dropped ("connection closed").
+        .pingInterval(20, TimeUnit.SECONDS)
         .build()
 
     private val RAND = Random()
