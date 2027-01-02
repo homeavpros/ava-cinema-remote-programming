@@ -144,6 +144,8 @@ function openRelay(room, handlers) {
         handlers.onJson && handlers.onJson(m);
       } else if (type === 2) {
         handlers.onVideo && handlers.onVideo(payload);
+      } else if (type === 3) {
+        handlers.onFileChunk && handlers.onFileChunk(payload.slice());
       }
     }
   };
@@ -152,6 +154,7 @@ function openRelay(room, handlers) {
   return {
     ws,
     sendJson(o) { if (ws.readyState === 1) ws.send(frame(1, TE.encode(JSON.stringify(o)))); },
+    sendBytes(type, u8) { if (ws.readyState === 1) ws.send(frame(type, u8)); },
     close() { try { ws.onclose = null; ws.close(); } catch {} },
     bufferedAmount() { return ws.bufferedAmount; },
   };

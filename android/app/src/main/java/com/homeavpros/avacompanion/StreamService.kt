@@ -17,6 +17,7 @@ import android.media.MediaFormat
 import android.media.ToneGenerator
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
@@ -33,6 +34,8 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
@@ -85,6 +88,13 @@ class StreamService : Service() {
     @Volatile private var lastRejectNotice = 0L
     @Volatile private var pinFailures = 0
     @Volatile private var pinLockedUntil = 0L
+    // Incoming file transfer (dealer -> remote), one at a time per connection
+    private var xferStream: java.io.OutputStream? = null
+    private var xferPart: File? = null
+    private var xferName = ""
+    private var xferMime = ""
+    private var xferSize = 0L
+    private var xferRecv = 0L
 
     // Low lag: video waits in a short queue. When the connection can't keep up, old frames
     // are dropped (never piled up), a fresh key frame is requested and the bitrate is lowered;
@@ -277,6 +287,11 @@ class StreamService : Service() {
                 if (len < 0 || len > 1_000_000) break
                 val payload = ByteArray(len)
                 input.readFully(payload)
+                if (type == 3) {
+                    // A chunk of an incoming file (only once authed and a transfer is open)
+                    if (authed) { try { xferStream?.write(payload); xferRecv += payload.size } catch (_: Exception) {} }
+                    continue
+                }
                 if (type != 1) continue
                 val msg = JSONObject(String(payload))
                 if (!authed && msg.optString("type") == "info") {
@@ -364,13 +379,21 @@ class StreamService : Service() {
                     continue
                 }
                 // Commands from the computer
-                if (msg.optString("type") == "setRelay") { RelayClient.setRelayUrl(this, msg.optString("url")); continue }
-                if (msg.optString("type") == "reset") requestKeyFrame()
-                else main.post { ControlService.instance?.handle(msg, videoWidth, videoHeight, screenWidth, screenHeight) ?: Unit }
+                when (msg.optString("type")) {
+                    "setRelay" -> { RelayClient.setRelayUrl(this, msg.optString("url")); continue }
+                    "file-begin" -> { beginFileReceive(msg); continue }
+                    "file-end" -> { endFileReceive(out); continue }
+                    "file-cancel" -> { cancelFileReceive(); continue }
+                    "pull-ls" -> { sendPullList(out, msg.optString("path")); continue }
+                    "pull-get" -> { sendPullFile(out, msg.optString("path")); continue }
+                    "reset" -> requestKeyFrame()
+                    else -> main.post { ControlService.instance?.handle(msg, videoWidth, videoHeight, screenWidth, screenHeight) ?: Unit }
+                }
                 if (msg.optString("type") == "key" && msg.optInt("keycode") == 224) refreshWake()
             }
         } catch (_: Exception) {
         } finally {
+            cancelFileReceive()
             if (client === socket) {
                 client = null
                 clientOut = null
@@ -379,6 +402,130 @@ class StreamService : Service() {
             }
             try { socket.close() } catch (_: Exception) {}
         }
+    }
+
+    // ---------- File transfer ----------
+
+    /** The app-owned folder that holds transferred files (no storage permission needed). */
+    private fun transfersDir(): File = File(getExternalFilesDir(null), "Transfers").apply { mkdirs() }
+
+    private fun safeName(raw: String): String {
+        val n = raw.substringAfterLast('/').substringAfterLast('\\').trim()
+        val cleaned = n.replace(Regex("[^A-Za-z0-9 ._()\\-]"), "_").take(120)
+        return if (cleaned.isEmpty()) "file" else cleaned
+    }
+
+    private fun beginFileReceive(msg: JSONObject) {
+        cancelFileReceive()
+        try {
+            xferName = safeName(msg.optString("name", "file"))
+            xferMime = msg.optString("mime", "application/octet-stream")
+            xferSize = msg.optLong("size", 0)
+            xferRecv = 0
+            xferPart = File(transfersDir(), "$xferName.part")
+            xferStream = BufferedOutputStream(FileOutputStream(xferPart))
+        } catch (_: Exception) { cancelFileReceive() }
+    }
+
+    private fun cancelFileReceive() {
+        try { xferStream?.close() } catch (_: Exception) {}
+        try { xferPart?.takeIf { it.name.endsWith(".part") }?.delete() } catch (_: Exception) {}
+        xferStream = null; xferPart = null; xferName = ""; xferMime = ""; xferSize = 0; xferRecv = 0
+    }
+
+    private fun endFileReceive(out: DataOutputStream) {
+        val part = xferPart
+        val name = xferName
+        val mime = xferMime
+        try { xferStream?.flush(); xferStream?.close() } catch (_: Exception) {}
+        xferStream = null
+        if (part == null || !part.exists()) { cancelFileReceive(); try { sendJson(out, JSONObject().put("type", "file-err").put("name", name)) } catch (_: Exception) {}; return }
+        var dest = File(transfersDir(), name)
+        if (dest.exists()) {
+            val dot = name.lastIndexOf('.')
+            val base = if (dot > 0) name.substring(0, dot) else name
+            val ext = if (dot > 0) name.substring(dot) else ""
+            var i = 1
+            while (dest.exists() && i < 1000) { dest = File(transfersDir(), "$base ($i)$ext"); i++ }
+        }
+        val ok = part.renameTo(dest)
+        xferPart = null; xferName = ""; xferMime = ""; xferSize = 0; xferRecv = 0
+        if (ok) {
+            try { notifyFileReceived(dest, mime) } catch (_: Exception) {}
+            try { sendJson(out, JSONObject().put("type", "file-ok").put("name", dest.name).put("size", dest.length())) } catch (_: Exception) {}
+        } else {
+            try { part.delete() } catch (_: Exception) {}
+            try { sendJson(out, JSONObject().put("type", "file-err").put("name", name)) } catch (_: Exception) {}
+        }
+    }
+
+    private fun notifyFileReceived(file: File, mime: String) {
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(NotificationChannel("files", "File transfers", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        val rel = file.relativeTo(getExternalFilesDir(null)!!).path.replace('\\', '/')
+        val uri = Uri.parse("content://$packageName.files/$rel")
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, if (mime.isBlank()) "application/octet-stream" else mime)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        val pi = PendingIntent.getActivity(this, file.hashCode(), view, flags)
+        val n = Notification.Builder(this, "files")
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("File received")
+            .setContentText(file.name)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        nm.notify(("file" + file.name).hashCode(), n)
+    }
+
+    /** List files under the app's Transfers/files area for the dealer to pull. */
+    private fun sendPullList(out: DataOutputStream, path: String) {
+        try {
+            val root = getExternalFilesDir(null) ?: return
+            val target = resolveUnderRoot(root, path) ?: root
+            val entries = org.json.JSONArray()
+            target.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))?.forEach { f ->
+                entries.put(JSONObject().put("name", f.name).put("dir", f.isDirectory).put("size", if (f.isFile) f.length() else 0))
+            }
+            val rel = target.relativeTo(root).path.replace('\\', '/')
+            sendJson(out, JSONObject().put("type", "pull-ls-res").put("path", rel).put("entries", entries))
+        } catch (_: Exception) {
+            try { sendJson(out, JSONObject().put("type", "pull-ls-res").put("path", "").put("entries", org.json.JSONArray())) } catch (_: Exception) {}
+        }
+    }
+
+    /** Stream a file from the app's storage back to the dealer (pull). */
+    private fun sendPullFile(out: DataOutputStream, path: String) {
+        val root = getExternalFilesDir(null) ?: return
+        val f = resolveUnderRoot(root, path)
+        if (f == null || !f.isFile) { try { sendJson(out, JSONObject().put("type", "file-err").put("name", path.substringAfterLast('/'))) } catch (_: Exception) {}; return }
+        try {
+            sendJson(out, JSONObject().put("type", "file-begin").put("name", f.name).put("size", f.length()).put("mime", "application/octet-stream"))
+            f.inputStream().use { ins ->
+                val buf = ByteArray(128 * 1024)
+                while (true) {
+                    val r = ins.read(buf); if (r <= 0) break
+                    writeFrame(out, 3, if (r == buf.size) buf else buf.copyOf(r))
+                }
+            }
+            sendJson(out, JSONObject().put("type", "file-end").put("name", f.name))
+        } catch (_: Exception) {
+            try { sendJson(out, JSONObject().put("type", "file-err").put("name", f.name)) } catch (_: Exception) {}
+        }
+    }
+
+    /** Resolve a relative path under [root], refusing anything that escapes it. */
+    private fun resolveUnderRoot(root: File, rel: String): File? {
+        val clean = rel.trim().trim('/')
+        val f = if (clean.isEmpty()) root else File(root, clean)
+        return try {
+            val rc = root.canonicalFile
+            val fc = f.canonicalFile
+            if (fc == rc || fc.path.startsWith(rc.path + File.separator)) fc else null
+        } catch (_: Exception) { null }
     }
 
     /**
