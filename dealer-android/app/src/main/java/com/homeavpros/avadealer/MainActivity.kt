@@ -41,6 +41,8 @@ class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val REQUEST_LOGO = 42
+    private val REQUEST_SENDFILE = 43
+    private var pendingSendRoom: String? = null
 
     private val bg = Color.parseColor("#0B0C0F")
     private val surface = Color.parseColor("#141519")
@@ -473,6 +475,7 @@ class MainActivity : Activity() {
         pm.menu.add(if (battOn) "10% Battery tone: On" else "10% Battery tone: Off")
         pm.menu.add(if (reachOn) "Reachable: On" else "Reachable: Off")
         if (Store.hasDealer(this)) pm.menu.add("Push my installer info")
+        pm.menu.add("Send a file…")
         pm.menu.add("Remove remote")
         pm.setOnMenuItemClickListener { item ->
             when (item.title.toString()) {
@@ -482,6 +485,7 @@ class MainActivity : Activity() {
                 "Reachable: On", "Reachable: Off" ->
                     runAction("Saving…") { Relay.sendReachable(this, base, room, !reachOn) }
                 "Push my installer info" -> runAction("Sending…") { Relay.sendDealer(this, base, room) }
+                "Send a file…" -> startSendFile(room)
                 "Remove remote" -> confirmRemove(room, rem.optString("name"))
             }
             true
@@ -670,7 +674,47 @@ class MainActivity : Activity() {
                     runOnUiThread { Toast.makeText(this, "Couldn't read that image.", Toast.LENGTH_LONG).show() }
                 }
             }
+        } else if (requestCode == REQUEST_SENDFILE && resultCode == Activity.RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            sendPickedFile(uri)
         }
+    }
+
+    /** Menu entry: open the remote (if needed) and then the file picker. */
+    private fun startSendFile(room: String) {
+        val liveHere = page == "live" && views.firstOrNull()?.room == room
+        if (liveHere && views.firstOrNull()?.ready == true) { launchFilePicker(); return }
+        pendingSendRoom = room
+        openRemote(room)
+    }
+
+    private fun launchFilePicker() {
+        if (views.firstOrNull()?.ready != true) { Toast.makeText(this, "Connecting to the remote first…", Toast.LENGTH_SHORT).show(); return }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try { startActivityForResult(intent, REQUEST_SENDFILE) }
+        catch (_: Exception) { Toast.makeText(this, "No file picker available.", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun sendPickedFile(uri: Uri) {
+        val v = views.firstOrNull() ?: return
+        val cr = contentResolver
+        var name = "file"; var size = -1L
+        try {
+            cr.query(uri, null, null, null, null)?.use { cur ->
+                if (cur.moveToFirst()) {
+                    val ni = cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (ni >= 0 && !cur.isNull(ni)) name = cur.getString(ni) ?: name
+                    val si = cur.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (si >= 0 && !cur.isNull(si)) size = cur.getLong(si)
+                }
+            }
+        } catch (_: Exception) {}
+        val mime = cr.getType(uri) ?: "application/octet-stream"
+        Toast.makeText(this, "Sending $name…", Toast.LENGTH_SHORT).show()
+        v.sendFile(name, mime, size,
+            openStream = { cr.openInputStream(uri) ?: throw RuntimeException("Couldn't open the file.") },
+            onProgress = { },
+            onError = { msg -> Toast.makeText(this, "Couldn't send: $msg", Toast.LENGTH_LONG).show() })
     }
 
     // ---------- dealer sync page ----------
@@ -804,6 +848,7 @@ class MainActivity : Activity() {
         bar.addView(ctlButton("↑") { views.firstOrNull()?.scroll(1) })
         bar.addView(ctlButton("↓") { views.firstOrNull()?.scroll(-1) })
         bar.addView(ctlButton("⌨ Type") { typeDialog() })
+        bar.addView(ctlButton("⇪ Send") { launchFilePicker() })
         col.addView(bar)
 
         pageRoot.addView(col)
@@ -855,6 +900,12 @@ class MainActivity : Activity() {
                 onNeedPin = { view, wrong -> runOnUiThread { askPin(view, wrong, rem.optString("name")) } },
                 onName = { name -> runOnUiThread { if (name.isNotEmpty()) liveTitle.text = name } },
                 onStateChanged = { runOnUiThread { updateLiveChip() } })
+            if (id == 0) {
+                sv.onReady = { runOnUiThread { if (pendingSendRoom == room) { pendingSendRoom = null; launchFilePicker() } } }
+                sv.onFileResult = { ok, n -> runOnUiThread {
+                    Toast.makeText(this, if (ok) "Sent to the remote: $n" else "The remote couldn't save the file.", Toast.LENGTH_LONG).show()
+                } }
+            }
             sv.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                 .apply { topMargin = dp(4); bottomMargin = dp(4) }
             container.addView(sv)

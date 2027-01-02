@@ -345,7 +345,18 @@ function dealerOptionsWeb(room, reachableOn, batteryOn) {
     }
   };
 
-  menu.append(tone, batt, reach);
+  const sendFile = document.createElement("button");
+  sendFile.className = "ddItem";
+  sendFile.textContent = "Send a file…";
+  sendFile.title = "Open this remote and send a file to it";
+  sendFile.onclick = (e) => {
+    e.stopPropagation();
+    closeAllMenus();
+    pendingSend = true;
+    openRemote(room);
+  };
+
+  menu.append(tone, batt, reach, sendFile);
   dd.append(ddBtn, menu);
   ddBtn.onclick = (e) => {
     e.stopPropagation();
@@ -835,10 +846,20 @@ class ScreenView {
       this.realHeight = m.height || 0;
       if (this === views[0]) $("deviceName").textContent = m.name || m.deviceName || "";
       this.showOverlay("Waiting for video…");
+      this.ready = true;
+      if (this === views[0] && pendingSend) { pendingSend = false; setTimeout(() => pickAndSendFile(), 300); }
       if (this.display === 0) { clearInterval(this.wake); this.wake = setInterval(() => this.send({ type: "key", keycode: 224 }), 20000); }
     } else if (m.type === "notice") {
       if (!this.overlay.hidden) this.showOverlay(m.text, true);
       else { this.notice.textContent = m.text; this.notice.hidden = false; }
+    } else if (m.type === "file-ok") {
+      this.notice.textContent = `Sent to the remote: ${m.name}`;
+      this.notice.hidden = false;
+      clearTimeout(this._fileNoticeT);
+      this._fileNoticeT = setTimeout(() => { this.notice.hidden = true; }, 3500);
+    } else if (m.type === "file-err") {
+      this.notice.textContent = `The remote couldn't save ${m.name || "the file"}.`;
+      this.notice.hidden = false;
     }
   }
 
@@ -1032,6 +1053,7 @@ class ScreenView {
 // ---------- live session ----------
 
 let views = [];
+let pendingSend = false;
 let lastFocused = null;
 
 function layoutScreens() {
@@ -1092,6 +1114,7 @@ function openRemote(room) {
 }
 
 function stopMirror() {
+  pendingSend = false;
   for (const v of views) v.close();
   views = [];
   $("screens").innerHTML = "";
@@ -1102,6 +1125,52 @@ function stopMirror() {
 }
 $("disconnectBtn").onclick = stopMirror;
 
+// ----- Send a file to the remote (over the main screen's live connection) -----
+let sending = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function pickAndSendFile() {
+  const v = views[0];
+  if (!v || !v.conn) return;
+  if (sending) return;
+  if (!v.ready) { v.notice.textContent = "Connecting to the remote first…"; v.notice.hidden = false; return; }
+  $("fileInput").click();
+}
+
+async function sendFileToRemote(file) {
+  const v = views[0];
+  if (!v || !v.conn) return;
+  if (sending) return;
+  sending = true;
+  const note = v.notice;
+  const show = (t) => { note.textContent = t; note.hidden = false; };
+  const CHUNK = 128 * 1024;
+  try {
+    show(`Sending ${file.name}… 0%`);
+    v.conn.sendJson({ type: "file-begin", name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let off = 0;
+    if (buf.length === 0) { v.conn.sendJson({ type: "file-end", name: file.name }); show(`Sent ${file.name}. Waiting for the remote…`); return; }
+    while (off < buf.length) {
+      while (v.conn.bufferedAmount() > 4 * 1024 * 1024) {
+        await sleep(15);
+        if (!v.conn || !v.conn.ws || v.conn.ws.readyState !== 1) throw new Error("connection closed");
+      }
+      const end = Math.min(off + CHUNK, buf.length);
+      v.conn.sendBytes(3, buf.subarray(off, end));
+      off = end;
+      show(`Sending ${file.name}… ${Math.round((off / buf.length) * 100)}%`);
+    }
+    v.conn.sendJson({ type: "file-end", name: file.name });
+    show(`Sent ${file.name}. Waiting for the remote…`);
+  } catch (e) {
+    show(`Couldn't send ${file.name}: ${e.message}`);
+    setTimeout(() => { note.hidden = true; }, 4000);
+  } finally {
+    sending = false;
+  }
+}
+
 document.addEventListener("paste", (e) => {
   const v = views.find((x) => x.canvas === document.activeElement);
   const text = e.clipboardData && e.clipboardData.getData("text");
@@ -1110,6 +1179,7 @@ document.addEventListener("paste", (e) => {
 
 document.querySelectorAll(".controlBar button").forEach((btn) => {
   if (btn.hasAttribute("data-scroll")) return; // Up/Down are handled as hold-to-scroll below
+  if (btn.hasAttribute("data-send")) return;   // Send file has its own handler
   btn.addEventListener("click", () => {
     const v = views[0];
     if (!v) return;
@@ -1117,6 +1187,12 @@ document.querySelectorAll(".controlBar button").forEach((btn) => {
     else v.send({ type: "key", keycode: Number(btn.dataset.key) });
     (lastFocused || v).canvas.focus();
   });
+});
+$("sendFileBtn").addEventListener("click", () => pickAndSendFile());
+$("fileInput").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = ""; // allow re-picking the same file later
+  if (file) sendFileToRemote(file);
 });
 
 // Up/Down scroll pad: scroll the focused screen (hold to keep scrolling)

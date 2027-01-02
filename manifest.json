@@ -1,13 +1,13 @@
 {
-  "version": "3.37.0",
+  "version": "3.38.0",
   "minShell": "2.2.0",
-  "notes": "Sync codes now use letters, numbers and symbols. Removing a remote asks you to confirm first.",
+  "notes": "Send files from the dealer app to a remote: open a remote and tap Send file (or use Send a file from the remote's menu).",
   "files": {
-    "server.js": "a0e9d87637defae9f0a84194f28dcba1dd784fc09422ef1b656ef05e75607cf9",
-    "package.json": "edeb023ea8c818e6d0c5dd03d01b37690f8eac5149e60e98ea21629794b42545",
-    "public/app.js": "bf094a6ec2a259b71883578644584873fbeac44201b74c66c6f89958e1dd8fcf",
+    "server.js": "eb5a4b945e48ad522d14c71bf98437b2d2698b621f3851b99a44b942c79193c8",
+    "package.json": "8c65d584292d4c73a6ebb83f7e7f9a3a27c6083208e8c7425d7bd1d722cc13ba",
+    "public/app.js": "a6307c9850a84198134e33a413d9a18705b4c9f80487d4f7c917b8fc55411b23",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
-    "public/index.html": "abac99292f7099a176857f107543cbac49d3921bd6efab9bfac9a7d6f2b81bb1",
+    "public/index.html": "f93cb4d6917333257d23488bd5f1c1b1039e470dfb9e484cab75c3d531805f16",
     "public/style.css": "e1eef0d031f40d5b2c1b3216ee41d9b503e0ac73ecc30e5326f647d4eaa2232b"
   }
 }

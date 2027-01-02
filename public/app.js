@@ -195,6 +195,21 @@ function dealerOptions(serial, reachableOn, batteryOn) {
   };
 
   menu.append(tone, batt, reach);
+
+  if (String(serial).startsWith("companion:")) {
+    const sendFile = document.createElement("button");
+    sendFile.className = "ddItem";
+    sendFile.textContent = "Send a file…";
+    sendFile.title = "Open this remote and send a file to it";
+    sendFile.onclick = (e) => {
+      e.stopPropagation();
+      closeAllMenus();
+      pendingSend = true;
+      startMirror(serial);
+    };
+    menu.append(sendFile);
+  }
+
   dd.append(ddBtn, menu);
   ddBtn.onclick = (e) => {
     e.stopPropagation();
@@ -708,8 +723,22 @@ class ScreenView {
           this.realHeight = msg.height || 0;
           if (this === views[0]) $("deviceName").textContent = msg.deviceName || "";
           this.showOverlay("Waiting for video…");
+          this.ready = true;
+          if (this === views[0]) {
+            $("sendFileBtn").hidden = !String(this.serial).startsWith("companion:");
+            if (pendingSend) { pendingSend = false; setTimeout(() => pickAndSendFile(), 300); }
+          }
         } else if (msg.type === "error") { if (pinDialogView === this) closePinDialog(); this.showOverlay(msg.text, true); }
         else if (msg.type === "needpin") this.askPin(msg.wrong);
+        else if (msg.type === "file-ok") {
+          this.notice.textContent = `Sent to the remote: ${msg.name}`;
+          this.notice.hidden = false;
+          clearTimeout(this._fileNoticeT);
+          this._fileNoticeT = setTimeout(() => { this.notice.hidden = true; }, 3500);
+        } else if (msg.type === "file-err") {
+          this.notice.textContent = `The remote couldn't save ${msg.name || "the file"}.`;
+          this.notice.hidden = false;
+        }
         else if (msg.type === "notice") {
           if (!this.overlay.hidden) {
             // No picture yet: show the reason in place of "Connecting…"
@@ -970,6 +999,7 @@ class ScreenView {
 // ---------- mirroring session ----------
 
 let views = [];
+let pendingSend = false;
 let lastFocused = null;
 
 // Stack the screens top to bottom and scale them together to fit the window
@@ -1042,6 +1072,8 @@ async function startMirror(serial, model) {
 }
 
 function stopMirror() {
+  pendingSend = false;
+  $("sendFileBtn").hidden = true;
   for (const v of views) v.close();
   views = [];
   $("screens").innerHTML = "";
@@ -1063,6 +1095,7 @@ document.addEventListener("paste", (e) => {
 // Back/Home/etc. go to the main screen
 document.querySelectorAll(".controlBar button").forEach((btn) => {
   if (btn.hasAttribute("data-scroll")) return; // Up/Down are handled as hold-to-scroll below
+  if (btn.hasAttribute("data-send")) return;   // Send file has its own handler
   btn.addEventListener("click", () => {
     const v = views[0];
     if (!v) return;
@@ -1071,6 +1104,58 @@ document.querySelectorAll(".controlBar button").forEach((btn) => {
     (lastFocused || v).canvas.focus();
   });
 });
+$("sendFileBtn").addEventListener("click", () => pickAndSendFile());
+$("fileInput").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (file) sendFileToRemote(file);
+});
+
+// ----- Send a file to the remote (over the main screen's connection, via the local server) -----
+let sending = false;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function pickAndSendFile() {
+  const v = views[0];
+  if (!v || !v.ws || v.ws.readyState !== WebSocket.OPEN) return;
+  if (sending) return;
+  if (!v.ready) { v.notice.textContent = "Connecting to the remote first…"; v.notice.hidden = false; return; }
+  $("fileInput").click();
+}
+
+async function sendFileToRemote(file) {
+  const v = views[0];
+  if (!v || !v.ws || v.ws.readyState !== WebSocket.OPEN) return;
+  if (sending) return;
+  sending = true;
+  const note = v.notice;
+  const show = (t) => { note.textContent = t; note.hidden = false; };
+  const CHUNK = 48 * 1024; // stay under the local WS 64 KiB payload cap
+  try {
+    show(`Sending ${file.name}… 0%`);
+    v.send({ type: "file-begin", name: file.name, size: file.size, mime: file.type || "application/octet-stream" });
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let off = 0;
+    if (buf.length === 0) { v.send({ type: "file-end", name: file.name }); show(`Sent ${file.name}. Waiting for the remote…`); return; }
+    while (off < buf.length) {
+      while (v.ws.bufferedAmount > 4 * 1024 * 1024) {
+        await sleep(15);
+        if (!v.ws || v.ws.readyState !== WebSocket.OPEN) throw new Error("connection closed");
+      }
+      const end = Math.min(off + CHUNK, buf.length);
+      v.ws.send(buf.subarray(off, end));
+      off = end;
+      show(`Sending ${file.name}… ${Math.round((off / buf.length) * 100)}%`);
+    }
+    v.send({ type: "file-end", name: file.name });
+    show(`Sent ${file.name}. Waiting for the remote…`);
+  } catch (e) {
+    show(`Couldn't send ${file.name}: ${e.message}`);
+    setTimeout(() => { note.hidden = true; }, 4000);
+  } finally {
+    sending = false;
+  }
+}
 
 // Up/Down scroll pad: scroll the focused screen (hold to keep scrolling)
 function scrollActive(dir) {

@@ -46,6 +46,12 @@ class ScreenView(
     @Volatile private var token: String = ""
     @Volatile var failed = false; private set
     @Volatile var livePainted = false; private set
+    @Volatile var ready = false; private set
+    @Volatile private var sending = false
+
+    // Optional callbacks (set by the host after construction)
+    var onReady: (() -> Unit)? = null
+    var onFileResult: ((ok: Boolean, name: String) -> Unit)? = null
 
     private var streamW = 0
     private var streamH = 0
@@ -154,9 +160,45 @@ class ScreenView(
                 }
                 synchronized(lock) { maybeCreateDecoder() }
                 showOverlay("Waiting for video…")
-                if (display == 0) startWake()
+                if (display == 0) { ready = true; startWake(); main.post { onReady?.invoke() } }
             }
             "notice" -> showOverlay(m.optString("text"), true)
+            "file-ok" -> main.post { onFileResult?.invoke(true, m.optString("name")) }
+            "file-err" -> main.post { onFileResult?.invoke(false, m.optString("name")) }
+        }
+    }
+
+    // ---------- send a file to the remote (over this live connection) ----------
+
+    /** Streams a file to the remote as file-begin + type-3 chunks + file-end. [onProgress] gets 0-100. */
+    fun sendFile(name: String, mime: String, size: Long, openStream: () -> java.io.InputStream,
+                 onProgress: (Int) -> Unit, onError: (String) -> Unit) {
+        val c = conn
+        if (c == null || sending) { onError("Not connected."); return }
+        sending = true
+        kotlin.concurrent.thread {
+            try {
+                c.sendJson(JSONObject().put("type", "file-begin").put("name", name).put("size", size).put("mime", mime))
+                openStream().use { ins ->
+                    val buf = ByteArray(128 * 1024)
+                    var sent = 0L
+                    while (true) {
+                        val r = ins.read(buf); if (r <= 0) break
+                        var guard = 0
+                        while (c.queued() > 8L * 1024 * 1024 && guard < 3000) { Thread.sleep(10); guard++ }
+                        val chunk = if (r == buf.size) buf else buf.copyOf(r)
+                        if (c.sendBytes(3, chunk) < 0) throw RuntimeException("connection closed")
+                        sent += r
+                        val pct = if (size > 0) ((sent * 100) / size).toInt() else 0
+                        main.post { onProgress(pct) }
+                    }
+                }
+                c.sendJson(JSONObject().put("type", "file-end").put("name", name))
+            } catch (e: Exception) {
+                main.post { onError(e.message ?: "Couldn't send the file.") }
+            } finally {
+                sending = false
+            }
         }
     }
 

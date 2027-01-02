@@ -1120,6 +1120,11 @@ class CompanionSession {
     if (this.socket && !this.socket.destroyed) this.frame(1, Buffer.from(JSON.stringify(obj)));
   }
 
+  // A chunk of a file being sent to the remote (type 3), from the browser as a binary WS message
+  handleBinary(buf) {
+    if (this.socket && !this.socket.destroyed) this.frame(3, Buffer.isBuffer(buf) ? buf : Buffer.from(buf));
+  }
+
   auth(pin = "") {
     const relay = this.companion.relayRoom ? "" : relayUrl(); // hand over the relay address at home
     // Push THIS desktop's dealer info on connect (only on the main display, to avoid resending the
@@ -1190,6 +1195,7 @@ class CompanionSession {
       }
     }
     else if (msg.type === "token") saveToken(this.companion.id, msg.token).catch(() => {});
+    else if (msg.type === "file-ok" || msg.type === "file-err") this.sendJson(msg);
     else if (msg.type === "notice") this.sendJson({ type: "notice", level: "WARN", text: String(msg.text || "") });
     else if (msg.type === "ready") {
       this.wasReady = true;
@@ -1209,7 +1215,7 @@ class CompanionSession {
       if (pin.length === 6) this.auth(pin);
       return;
     }
-    if (["touch", "scroll", "key", "text", "wake", "reset"].includes(msg.type)) this.sendToRemote(msg);
+    if (["touch", "scroll", "key", "text", "wake", "reset", "file-begin", "file-end", "file-cancel"].includes(msg.type)) this.sendToRemote(msg);
   }
 
   close() {
@@ -1678,7 +1684,7 @@ wss.on("connection", async (ws, req) => {
       session = new CompanionSession(ws, comp, displayId);
       activeBySerial.set(key, session);
       ws.on("message", (data, isBinary) => {
-        if (isBinary) return;
+        if (isBinary) { session.handleBinary(data); return; }
         try { session.handleInput(JSON.parse(data.toString())); } catch {}
       });
       ws.on("close", () => {

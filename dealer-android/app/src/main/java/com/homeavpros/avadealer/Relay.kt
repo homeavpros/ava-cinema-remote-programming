@@ -69,6 +69,13 @@ object Relay {
             if (closed.get()) return
             try { ws?.send(frame(1, o.toString().toByteArray(Charsets.UTF_8)).toByteString()) } catch (_: Exception) {}
         }
+        /** Send a raw framed message (e.g. type 3 = a file chunk). Returns the socket's queued byte count, or -1 on failure. */
+        fun sendBytes(type: Int, payload: ByteArray): Long {
+            if (closed.get()) return -1
+            return try { val w = ws ?: return -1; if (w.send(frame(type, payload).toByteString())) w.queueSize() else -1 } catch (_: Exception) { -1 }
+        }
+        /** Bytes currently queued in the socket (for backpressure while sending a file). */
+        fun queued(): Long = try { ws?.queueSize() ?: 0L } catch (_: Exception) { 0L }
         fun close() {
             closed.set(true)
             try { ws?.cancel() } catch (_: Exception) {}
