@@ -88,13 +88,6 @@ class StreamService : Service() {
     @Volatile private var lastRejectNotice = 0L
     @Volatile private var pinFailures = 0
     @Volatile private var pinLockedUntil = 0L
-    // Incoming file transfer (dealer -> remote), one at a time per connection
-    private var xferStream: java.io.OutputStream? = null
-    private var xferPart: File? = null
-    private var xferName = ""
-    private var xferMime = ""
-    private var xferSize = 0L
-    private var xferRecv = 0L
 
     // Low lag: video waits in a short queue. When the connection can't keep up, old frames
     // are dropped (never piled up), a fresh key frame is requested and the bitrate is lowered;
@@ -151,6 +144,7 @@ class StreamService : Service() {
             startEncoder(proj)
             startServer()
             startBeacon()
+            try { BatteryGuard.start(this) } catch (_: Exception) {} // keep the low-battery poll armed while sharing
         } catch (e: Exception) {
             Log.e(TAG, "Couldn't start sharing", e)
             AppState.lastError = e.message ?: e.toString()
@@ -278,6 +272,7 @@ class StreamService : Service() {
         val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
         val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 64 * 1024))
         var authed = false
+        var fileRx: FileReceiver? = null
         try {
             socket.soTimeout = 30_000
             sendJson(out, JSONObject().put("type", "hello").put("name", deviceName()).put("needAuth", true))
@@ -289,7 +284,7 @@ class StreamService : Service() {
                 input.readFully(payload)
                 if (type == 3) {
                     // A chunk of an incoming file (only once authed and a transfer is open)
-                    if (authed) { try { xferStream?.write(payload); xferRecv += payload.size } catch (_: Exception) {} }
+                    if (authed) fileRx?.chunk(payload)
                     continue
                 }
                 if (type != 1) continue
@@ -381,9 +376,9 @@ class StreamService : Service() {
                 // Commands from the computer
                 when (msg.optString("type")) {
                     "setRelay" -> { RelayClient.setRelayUrl(this, msg.optString("url")); continue }
-                    "file-begin" -> { beginFileReceive(msg); continue }
-                    "file-end" -> { endFileReceive(out); continue }
-                    "file-cancel" -> { cancelFileReceive(); continue }
+                    "file-begin" -> { fileRx = FileReceiver(this).also { it.begin(msg) }; continue }
+                    "file-end" -> { fileRx?.end { reply -> sendJson(out, reply) }; fileRx = null; continue }
+                    "file-cancel" -> { fileRx?.cancel(); fileRx = null; continue }
                     "pull-ls" -> { sendPullList(out, msg.optString("path")); continue }
                     "pull-get" -> { sendPullFile(out, msg.optString("path")); continue }
                     "reset" -> requestKeyFrame()
@@ -393,7 +388,7 @@ class StreamService : Service() {
             }
         } catch (_: Exception) {
         } finally {
-            cancelFileReceive()
+            fileRx?.cancel()
             if (client === socket) {
                 client = null
                 clientOut = null
@@ -405,81 +400,6 @@ class StreamService : Service() {
     }
 
     // ---------- File transfer ----------
-
-    /** The app-owned folder that holds transferred files (no storage permission needed). */
-    private fun transfersDir(): File = File(getExternalFilesDir(null), "Transfers").apply { mkdirs() }
-
-    private fun safeName(raw: String): String {
-        val n = raw.substringAfterLast('/').substringAfterLast('\\').trim()
-        val cleaned = n.replace(Regex("[^A-Za-z0-9 ._()\\-]"), "_").take(120)
-        return if (cleaned.isEmpty()) "file" else cleaned
-    }
-
-    private fun beginFileReceive(msg: JSONObject) {
-        cancelFileReceive()
-        try {
-            xferName = safeName(msg.optString("name", "file"))
-            xferMime = msg.optString("mime", "application/octet-stream")
-            xferSize = msg.optLong("size", 0)
-            xferRecv = 0
-            xferPart = File(transfersDir(), "$xferName.part")
-            xferStream = BufferedOutputStream(FileOutputStream(xferPart))
-        } catch (_: Exception) { cancelFileReceive() }
-    }
-
-    private fun cancelFileReceive() {
-        try { xferStream?.close() } catch (_: Exception) {}
-        try { xferPart?.takeIf { it.name.endsWith(".part") }?.delete() } catch (_: Exception) {}
-        xferStream = null; xferPart = null; xferName = ""; xferMime = ""; xferSize = 0; xferRecv = 0
-    }
-
-    private fun endFileReceive(out: DataOutputStream) {
-        val part = xferPart
-        val name = xferName
-        val mime = xferMime
-        try { xferStream?.flush(); xferStream?.close() } catch (_: Exception) {}
-        xferStream = null
-        if (part == null || !part.exists()) { cancelFileReceive(); try { sendJson(out, JSONObject().put("type", "file-err").put("name", name)) } catch (_: Exception) {}; return }
-        var dest = File(transfersDir(), name)
-        if (dest.exists()) {
-            val dot = name.lastIndexOf('.')
-            val base = if (dot > 0) name.substring(0, dot) else name
-            val ext = if (dot > 0) name.substring(dot) else ""
-            var i = 1
-            while (dest.exists() && i < 1000) { dest = File(transfersDir(), "$base ($i)$ext"); i++ }
-        }
-        val ok = part.renameTo(dest)
-        xferPart = null; xferName = ""; xferMime = ""; xferSize = 0; xferRecv = 0
-        if (ok) {
-            try { notifyFileReceived(dest, mime) } catch (_: Exception) {}
-            try { sendJson(out, JSONObject().put("type", "file-ok").put("name", dest.name).put("size", dest.length())) } catch (_: Exception) {}
-        } else {
-            try { part.delete() } catch (_: Exception) {}
-            try { sendJson(out, JSONObject().put("type", "file-err").put("name", name)) } catch (_: Exception) {}
-        }
-    }
-
-    private fun notifyFileReceived(file: File, mime: String) {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (Build.VERSION.SDK_INT >= 26) {
-            nm.createNotificationChannel(NotificationChannel("files", "File transfers", NotificationManager.IMPORTANCE_DEFAULT))
-        }
-        val rel = file.relativeTo(getExternalFilesDir(null)!!).path.replace('\\', '/')
-        val uri = Uri.parse("content://$packageName.files/$rel")
-        val view = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, if (mime.isBlank()) "application/octet-stream" else mime)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
-        val pi = PendingIntent.getActivity(this, file.hashCode(), view, flags)
-        val n = Notification.Builder(this, "files")
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("File received")
-            .setContentText(file.name)
-            .setAutoCancel(true)
-            .setContentIntent(pi)
-            .build()
-        nm.notify(("file" + file.name).hashCode(), n)
-    }
 
     /** List files under the app's Transfers/files area for the dealer to pull. */
     private fun sendPullList(out: DataOutputStream, path: String) {

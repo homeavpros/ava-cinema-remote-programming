@@ -689,10 +689,23 @@ class MainActivity : Activity() {
     }
 
     private fun launchFilePicker() {
-        if (views.firstOrNull()?.ready != true) { Toast.makeText(this, "Connecting to the remote first…", Toast.LENGTH_SHORT).show(); return }
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        try { startActivityForResult(intent, REQUEST_SENDFILE) }
-        catch (_: Exception) { Toast.makeText(this, "No file picker available.", Toast.LENGTH_LONG).show() }
+        if (views.firstOrNull()?.ready != true) {
+            Toast.makeText(this, "Open a remote and wait for its screen, then tap Send.", Toast.LENGTH_LONG).show()
+            return
+        }
+        // Try the Storage Access Framework picker first, then fall back to a GET_CONTENT chooser
+        // (some devices — e.g. TV boxes — have no ACTION_OPEN_DOCUMENT handler).
+        val open = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            startActivityForResult(open, REQUEST_SENDFILE)
+            return
+        } catch (_: Exception) {}
+        val get = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+        try {
+            startActivityForResult(Intent.createChooser(get, "Choose a file to send"), REQUEST_SENDFILE)
+        } catch (_: Exception) {
+            Toast.makeText(this, "No file picker is installed on this device. Install a Files app and try again.", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun sendPickedFile(uri: Uri) {

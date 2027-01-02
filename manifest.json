@@ -1,11 +1,11 @@
 {
-  "version": "3.38.0",
+  "version": "3.39.0",
   "minShell": "2.2.0",
-  "notes": "Send files from the dealer app to a remote: open a remote and tap Send file (or use Send a file from the remote's menu).",
+  "notes": "Send files to a remote even when it isn't sharing its screen; clearer status when sharing is off.",
   "files": {
-    "server.js": "eb5a4b945e48ad522d14c71bf98437b2d2698b621f3851b99a44b942c79193c8",
-    "package.json": "8c65d584292d4c73a6ebb83f7e7f9a3a27c6083208e8c7425d7bd1d722cc13ba",
-    "public/app.js": "a6307c9850a84198134e33a413d9a18705b4c9f80487d4f7c917b8fc55411b23",
+    "server.js": "79e1164466d7cffd88a8597ddbaa553fdd1c505c90d5505fd59c27da4557743f",
+    "package.json": "6dbc559f7086ab1d7ab46e36e1dda0fd59a480e897521669349bf24f1e60d548",
+    "public/app.js": "14f0c06f6dd39be7a50baa02f6741b15f66c28d8db808dfe8cd47b7a82fa0f03",
     "public/ava-bg.webp": "9171e0e3a6aaa35cfa9f8f1364314a86058e7726d5e692ba74c7482dfd783e83",
     "public/index.html": "f93cb4d6917333257d23488bd5f1c1b1039e470dfb9e484cab75c3d531805f16",
     "public/style.css": "e1eef0d031f40d5b2c1b3216ee41d9b503e0ac73ecc30e5326f647d4eaa2232b"

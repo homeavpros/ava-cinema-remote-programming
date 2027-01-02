@@ -845,7 +845,7 @@ class ScreenView {
       this.realWidth = m.width || 0;
       this.realHeight = m.height || 0;
       if (this === views[0]) $("deviceName").textContent = m.name || m.deviceName || "";
-      this.showOverlay("Waiting for video…");
+      this.showOverlay(m.fileOnly ? "Screen sharing is off — you can still send a file." : "Waiting for video…");
       this.ready = true;
       if (this === views[0] && pendingSend) { pendingSend = false; setTimeout(() => pickAndSendFile(), 300); }
       if (this.display === 0) { clearInterval(this.wake); this.wake = setInterval(() => this.send({ type: "key", keycode: 224 }), 20000); }

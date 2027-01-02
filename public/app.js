@@ -722,7 +722,7 @@ class ScreenView {
           this.realWidth = msg.width || 0;
           this.realHeight = msg.height || 0;
           if (this === views[0]) $("deviceName").textContent = msg.deviceName || "";
-          this.showOverlay("Waiting for video…");
+          this.showOverlay(msg.fileOnly ? "Screen sharing is off — you can still send a file." : "Waiting for video…");
           this.ready = true;
           if (this === views[0]) {
             $("sendFileBtn").hidden = !String(this.serial).startsWith("companion:");

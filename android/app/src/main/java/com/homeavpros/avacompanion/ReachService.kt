@@ -66,6 +66,7 @@ class ReachService : Service() {
         catch (_: Exception) { running = false; if (instance === this) instance = null; safeStop(); return START_NOT_STICKY }
         startServer()
         try { RelayClient.start(this) } catch (_: Exception) {}
+        try { BatteryGuard.start(this) } catch (_: Exception) {} // keep the low-battery poll armed while reachable
         return START_STICKY
     }
 
@@ -117,18 +118,26 @@ class ReachService : Service() {
     }
 
     private fun handle(socket: Socket) {
+        var authed = false
+        var fileRx: FileReceiver? = null
         try {
             socket.tcpNoDelay = true
             val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-            val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 8 * 1024))
+            val out = DataOutputStream(BufferedOutputStream(socket.getOutputStream(), 64 * 1024))
             send(out, JSONObject().put("type", "hello").put("name", deviceName()).put("needAuth", true))
             while (running && !socket.isClosed) {
                 val type = input.readUnsignedByte()
                 val len = input.readInt()
                 if (len < 0 || len > 1_000_000) break
                 val payload = ByteArray(len); input.readFully(payload)
+                if (type == 3) { if (authed) fileRx?.chunk(payload); continue }
                 if (type != 1) continue
                 val msg = JSONObject(String(payload))
+                when (msg.optString("type")) {
+                    "file-begin" -> { if (authed) { fileRx = FileReceiver(this).also { it.begin(msg) } }; continue }
+                    "file-end" -> { if (authed) { fileRx?.end { reply -> send(out, reply) }; fileRx = null }; continue }
+                    "file-cancel" -> { if (authed) { fileRx?.cancel(); fileRx = null }; continue }
+                }
                 when (msg.optString("type")) {
                     "info" -> {
                         val id = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "unknown"
@@ -143,8 +152,9 @@ class ReachService : Service() {
                     "auth" -> {
                         val token = msg.optString("token")
                         val pin = msg.optString("pin")
-                        val authed = AppState.isTrusted(this, token) || (pin.isNotEmpty() && pin == AppState.pin(this))
-                        if (!authed) { send(out, JSONObject().put("type", "authfail").put("reason", if (pin.isEmpty()) "pin" else "wrong-pin")); continue }
+                        val ok = AppState.isTrusted(this, token) || (pin.isNotEmpty() && pin == AppState.pin(this))
+                        if (!ok) { send(out, JSONObject().put("type", "authfail").put("reason", if (pin.isEmpty()) "pin" else "wrong-pin")); continue }
+                        authed = true
                         var newToken: String? = null
                         if (pin.isNotEmpty() && pin == AppState.pin(this) && !AppState.isTrusted(this, token)) newToken = AppState.trustNewComputer(this)
                         val relay = msg.optString("relay")
@@ -175,14 +185,19 @@ class ReachService : Service() {
                             send(out, JSONObject().put("type", "configured"))
                             break
                         }
-                        // Can't serve the screen without sharing (Android requires on-device consent)
-                        send(out, JSONObject().put("type", "notice").put("text", "Start sharing on the remote to view its screen: open the AVA Remote Companion app and tap Start."))
-                        break
+                        // Can't serve the screen without sharing (Android requires on-device consent),
+                        // but the dealer can still push a file. Tell the viewer it's file-only and keep
+                        // the connection open so file-begin / chunks / file-end can arrive.
+                        if (newToken != null) send(out, JSONObject().put("type", "token").put("token", newToken))
+                        send(out, JSONObject().put("type", "ready").put("name", deviceName()).put("width", 0).put("height", 0).put("fileOnly", true))
+                        send(out, JSONObject().put("type", "notice").put("text", "Screen sharing is off on this remote — you can still send it a file. To view the screen, open the AVA Remote Companion app on the remote and tap Start."))
+                        // no break: stay connected for file transfer
                     }
                 }
             }
         } catch (_: Exception) {
         } finally {
+            fileRx?.cancel()
             try { socket.close() } catch (_: Exception) {}
         }
     }

@@ -1200,7 +1200,7 @@ class CompanionSession {
     else if (msg.type === "ready") {
       this.wasReady = true;
       if (msg.token) saveToken(this.companion.id, msg.token).catch(() => {});
-      this.sendJson({ type: "ready", deviceName: msg.name || this.companion.name, width: msg.width, height: msg.height });
+      this.sendJson({ type: "ready", deviceName: msg.name || this.companion.name, width: msg.width, height: msg.height, fileOnly: !!msg.fileOnly });
       markUsed(this.companion.id);
       if (this.displayId === 0) this.wakeTimer = setInterval(() => { this.sendToRemote({ type: "key", keycode: 224 }); markUsed(this.companion.id); }, 20000);
       // At home: tell the companion where the relay is, so it works away from home too

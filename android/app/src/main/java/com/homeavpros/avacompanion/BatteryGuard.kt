@@ -22,19 +22,20 @@ object BatteryGuard {
     const val ACTION_MUTE = "com.homeavpros.avacompanion.BATTERY_MUTE"
     const val ACTION_IGNORE = "com.homeavpros.avacompanion.BATTERY_IGNORE"
     const val THRESHOLD = 10        // beep at/below this
-    const val MONITOR_BELOW = 20    // only poll frequently once we're this low (and unplugged)
-    const val INTERVAL_MS = 5 * 60_000L
+    const val MONITOR_BELOW = 20    // poll faster once we're this low (and unplugged)
+    const val INTERVAL_MS = 5 * 60_000L          // fast poll while in the low window
+    const val INTERVAL_HEALTHY_MS = 15 * 60_000L // slow poll while unplugged but above the low window
     private const val NOTIF_ID = 3
     private const val CHANNEL = "battery"
 
     fun start(ctx: Context) {
         if (!AppState.batteryTone(ctx)) { cancel(ctx); return }
-        evaluate(ctx)   // check once now; only arms the 5-minute poll if actually low & unplugged
+        evaluate(ctx)   // check now, and keep a light poll going while unplugged
     }
 
-    private fun scheduleNext(ctx: Context) {
+    private fun scheduleNext(ctx: Context, delay: Long) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
-        try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + INTERVAL_MS, checkIntent(ctx)) } catch (_: Exception) {}
+        try { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delay, checkIntent(ctx)) } catch (_: Exception) {}
     }
 
     private fun cancelAlarm(ctx: Context) {
@@ -59,14 +60,16 @@ object BatteryGuard {
         val level = try { bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) } catch (_: Exception) { -1 }
         val charging = try { bm.isCharging } catch (_: Exception) { false }
         if (charging) { AppState.clearBatteryMute(ctx); cancel(ctx); return }         // plugged in: stop entirely
-        if (level < 0 || level > MONITOR_BELOW) { cancel(ctx); return }               // healthy: no polling
-        // Unplugged and low: beep at/below the threshold (unless muted), and keep the short poll going.
+        if (level < 0) { cancel(ctx); return }                                        // can't read the level
+        // Unplugged: beep at/below the threshold (unless muted). Keep a poll going the whole way down
+        // so we reliably reach the threshold even if the system's BATTERY_LOW broadcast — which
+        // manifest receivers don't reliably get on modern Android — never arrives.
         if (level <= THRESHOLD) {
             if (System.currentTimeMillis() >= AppState.batteryMuteUntil(ctx)) { Tones.lowBattery(ctx); showPopup(ctx, level) }
         } else {
-            clearNotification(ctx)   // 11–20%: just watching, no tone yet
+            clearNotification(ctx)   // above the threshold: just watching, no tone yet
         }
-        scheduleNext(ctx)
+        scheduleNext(ctx, if (level <= MONITOR_BELOW) INTERVAL_MS else INTERVAL_HEALTHY_MS)
     }
 
     private fun showPopup(ctx: Context, level: Int) {

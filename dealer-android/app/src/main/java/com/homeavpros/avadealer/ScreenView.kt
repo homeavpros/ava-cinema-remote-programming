@@ -159,7 +159,7 @@ class ScreenView(
                     }
                 }
                 synchronized(lock) { maybeCreateDecoder() }
-                showOverlay("Waiting for video…")
+                showOverlay(if (m.optBoolean("fileOnly", false)) "Screen sharing is off — you can still send a file." else "Waiting for video…")
                 if (display == 0) { ready = true; startWake(); main.post { onReady?.invoke() } }
             }
             "notice" -> showOverlay(m.optString("text"), true)
