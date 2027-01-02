@@ -18,7 +18,7 @@ A native, **relay-only** Kotlin port of the browser controller app (`web/app.js`
 
 ## Public website (`site/`)
 Two self-contained pages for Home AV Pros to host on their own site (background image inlined as base64; not auto-deployed — the user uploads them):
-- `site/index.html` — **Dealer portal**: downloads of the dealer control apps. Buttons point at the browser app (Cloudflare URL) and the `windows-latest` / `mac-latest` / `dealer-latest` GitHub release assets. Keep these links in step with the release tags above. Links to `support.html`.
+- `site/index.html` — **Dealer portal**: downloads of the dealer control apps plus the Remote (companion) app. Buttons point at the browser app (Cloudflare URL) and the `windows-latest` / `mac-latest` / `dealer-latest` / `companion-latest` GitHub release assets. Keep these links in step with the release tags above. Links to `support.html`.
 - `site/support.html` — **Client (end-user) support**: on-page troubleshooting + how-to videos + contact, and the AVA Cinema Remote help **chat bubble** (wired to the `ava-help` Cloudflare worker, `https://ava-help.holy-dawn-5738.workers.dev`). The chat bubble lives here, not on the dealer page.
 The chat bubble's CSS/HTML/JS in `support.html` is copied from the "AVA Cinema Remote | Home AV Pros" artifact; its brand vars are scoped to `#ava-help`.
 - **Companion Android app:** `android/`, built by `.github/workflows/android.yml`, released as `companion-latest` (`ava-remote-companion.apk` + `ava-remote-setup.apk`). Remotes self-update.
